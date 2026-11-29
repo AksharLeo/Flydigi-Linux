@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """GTK response-curve editor and interactive controller schematic."""
 
 from math import hypot, pi

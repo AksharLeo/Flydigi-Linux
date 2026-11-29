@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Original artwork measured against Flydigi's FP4 manual, Appearance page."""
 
 from math import pi

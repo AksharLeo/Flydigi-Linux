@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 from struct import pack_into
 from unittest import TestCase
 

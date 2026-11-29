@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Discover the Direwolf 4's native DInput relative mouse interface."""
 
 from pathlib import Path

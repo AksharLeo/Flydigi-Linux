@@ -1,6 +1,6 @@
 # Flydigi Config for Linux
 
-A native GTK 4 app for configuring and testing Flydigi controllers on Linux. The **Direwolf 4** is the first supported controller. Other models need their own hardware validation and, in some cases, a different USB protocol.
+**Flydigi Direwolf 4 support for Linux.** Flydigi Config for Linux is a native GTK 4 alternative to Flydigi Space Station for editing controller profiles, remapping buttons, configuring gyro-to-mouse, and testing inputs. The Direwolf 4 is the first supported model.
 
 **AI-made project.** OpenAI Codex wrote most of the implementation and documentation under human direction, with hardware testing on a real Direwolf 4. This is an independent project. See [Credits](CREDITS.md) for the research, tools, and references behind it.
 
@@ -95,3 +95,7 @@ The configured polling rate is read when the controller is selected or refreshed
 The original `python3 -m direwolf` command remains available. Existing backups and USB rules keep their original paths.
 
 See [Contributing](CONTRIBUTING.md) for the code layout and model testing, and [research and hardware notes](RESEARCH.md) for protocol details.
+
+## License
+
+The project’s source code and original assets are licensed under the [GNU General Public License, version 3 only](LICENSE). The AppImage bundles third-party components under their own licenses. See [Credits](CREDITS.md) for provenance and notices.

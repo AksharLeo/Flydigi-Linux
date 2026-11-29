@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 FROM debian:bookworm-slim
 
 RUN apt-get update \

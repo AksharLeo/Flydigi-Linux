@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 import unittest
 
 from direwolf.profile import Action, Macro, Profile, rescale_trigger_window, sample_profile

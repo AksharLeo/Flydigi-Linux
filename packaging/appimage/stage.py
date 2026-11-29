@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Stage the app and its Debian 12 runtime inside a relocatable AppDir."""
 
 import re
@@ -47,7 +48,7 @@ def stage(source, appdir):
 
     for package in ("direwolf", "flydigi_config", "udev"):
         copy(source / package, app / package)
-    for file in ("README.md", "CREDITS.md"):
+    for file in ("README.md", "CREDITS.md", "LICENSE"):
         copy(source / file, app / file)
 
     python = Path("/usr/bin/python3.11")
@@ -90,6 +91,7 @@ def stage(source, appdir):
         copy(library, lib / library.name)
 
     licenses = data / "licenses"
+    copy(packaging / "APPIMAGE-RUNTIME-LICENSE.txt", licenses / "AppImage-runtime/LICENSE")
     for notice in Path("/usr/share/doc").glob("*/copyright"):
         if notice.is_file():
             copy(notice, licenses / notice.parent.name / "copyright")

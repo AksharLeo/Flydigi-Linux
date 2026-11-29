@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Discover a named Direwolf 4 and temporarily claim its XInput interface."""
 
 import ctypes as C

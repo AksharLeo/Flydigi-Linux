@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Native desktop controls for onboard profiles and joystick diagnostics."""
 
 import logging

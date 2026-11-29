@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 from collections import deque
 from contextlib import nullcontext
 from unittest import TestCase

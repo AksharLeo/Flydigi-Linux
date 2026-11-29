@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Relay XInput reports to Linux and optionally drive a gyro mouse."""
 
 from contextlib import nullcontext

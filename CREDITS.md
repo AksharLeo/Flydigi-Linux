@@ -11,6 +11,10 @@
 - **Jackwmtr and flydigi-apex4-linux contributors** provided a reference for DirectInput reporting and motion measurements on the Apex 4. [Protocol notes](https://github.com/Jackwmtr/flydigi-apex4-linux/blob/master/docs/PROTOCOL.md)
 - **Flydigi** provides the controller, the Direwolf 4 appearance and control reference, and the Space Station factory presets used to check restore defaults. The controller illustration here was drawn for this project using the manual as a reference. [Direwolf 4 manual](https://gamepadla.com/upload/manuals/flydigi-direwolf-4.pdf) · [Flydigi Space Station](https://shops.flydigi.com/pages/game-center)
 
+The projects above served as research and interoperability references. This repository contains its own implementation and original illustrations. The factory-default logic encodes setting values verified against Space Station. Flydigi’s software, manuals, trademarks, and artwork remain subject to their respective owners’ terms.
+
 ## Runtime projects
 
-Thanks to the maintainers of Python, GTK 4, PyGObject, Cairo and Pycairo, libusb, python-evdev, and the Linux input subsystem, including xpad and uinput.
+Thanks to the maintainers of Debian, Python, GTK 4, PyGObject, Cairo and Pycairo, libusb, python-evdev, and the Linux input subsystem, including xpad and uinput.
+
+The AppImage includes Debian runtime package notices and a source-version manifest under `usr/share/licenses/`. The embedded AppImage runtime has its own MIT notice and links to its statically linked dependencies’ licenses. [Bundled runtime notice](packaging/appimage/APPIMAGE-RUNTIME-LICENSE.txt) · [Runtime source used for v0.1.0](https://github.com/AppImage/type2-runtime/tree/caf24f9) · [Debian source archive](https://sources.debian.org/)

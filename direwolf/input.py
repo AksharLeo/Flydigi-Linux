@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Read Linux evdev controller events while xpad continues serving games."""
 
 import fcntl

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Byte-preserving edits for the Direwolf 4's 840-byte v3.1 profile."""
 
 from dataclasses import dataclass

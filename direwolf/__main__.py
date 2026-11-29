@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Run the desktop app or inspect the controller from a terminal."""
 
 import argparse

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Legacy XInput command framing and onboard profile transactions."""
 
 from dataclasses import dataclass
