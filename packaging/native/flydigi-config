@@ -1,7 +1,9 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-only
+import os
 import sys
 
+os.environ.setdefault("GSK_RENDERER", "cairo")
 sys.path.insert(0, "/usr/share/flydigi-config")
 
 from direwolf.__main__ import main
