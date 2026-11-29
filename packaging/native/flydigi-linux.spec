@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-Name: flydigi-config
+Name: flydigi-linux
 Version: %{release_version}
 Release: 1
 Summary: Flydigi controller configuration for Linux
@@ -14,6 +14,8 @@ Requires: gobject-introspection
 Requires: gtk4 >= 4.8
 Requires: libusb1
 Requires: systemd-udev
+Provides: flydigi-config = %{version}-%{release}
+Obsoletes: flydigi-config < %{version}-%{release}
 
 %description
 Configure profiles, button assignments, gyro and vibration for the Flydigi
@@ -38,8 +40,9 @@ fi
 %license %{_licensedir}/%{name}/LICENSE
 %doc %{_docdir}/%{name}/README.md
 %doc %{_docdir}/%{name}/CREDITS.md
+%{_bindir}/flydigi-linux
 %{_bindir}/flydigi-config
-%{_datadir}/flydigi-config/
+%{_datadir}/flydigi-linux/
 %{_datadir}/applications/org.flydigiconfig.FlydigiConfig.desktop
 %{_datadir}/icons/hicolor/scalable/apps/flydigi-config.svg
 /usr/lib/udev/rules.d/70-direwolf-station.rules
