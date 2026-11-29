@@ -66,7 +66,7 @@ Enable **Device → Fast Swap Config** to switch directly on the Direwolf 4, eve
 | Area | Implemented | Verification |
 | --- | --- | --- |
 | USB device identity | Model, firmware, estimated battery percentage and charging state, USB or receiver connection | Verified over cable and receiver |
-| PC profiles | Four independent slots, Fn + A/B/X/Y shortcut toggle, activate, edit name, export/import raw v3.1 profile, automatic backup and verified save | Shortcut setting verified by readback. A slot 3 save left the other three slots byte-for-byte intact |
+| PC profiles | Four independent slots, Fn + A/B/X/Y shortcut toggle, activate, edit name, export/import raw v3.1 profile, automatic backup and verified save | Shortcut setting and physical Fn + A/B/X/Y switching verified. A slot 3 save left the other three slots byte-for-byte intact |
 | Buttons | Gamepad remap and adjustable Turbo from 1 to 30 presses per second | All 18 hotspots exercised in GTK. All 30 rate settings acknowledged in device RAM |
 | Sticks | Draggable response graphs, inner/outer dead zones, presets, rectangular/circular output | Both profile curve representations update together. Physical response needs guided testing |
 | Triggers | Dead zone and full-output percentages, with an optional draggable response curve | Graph changes tested in GTK. Physical response needs guided testing |
