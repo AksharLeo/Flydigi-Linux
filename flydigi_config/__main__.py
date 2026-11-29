@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Public entry point for Flydigi Config for Linux."""
+"""Public entry point for Flydigi-Linux."""
 
 from direwolf.__main__ import main
 

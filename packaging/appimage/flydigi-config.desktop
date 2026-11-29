@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 [Desktop Entry]
 Type=Application
-Name=Flydigi Config for Linux
+Name=Flydigi-Linux
 Comment=Configure and test Flydigi controllers
 Exec=AppRun
 Icon=flydigi-config

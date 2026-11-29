@@ -14,9 +14,9 @@ The demo lets you exercise profile editing without opening USB hardware. Unit te
 On x86_64 Linux with Docker, curl, tar, and sha256sum, run the build script from the repository root. It stages the portable runtime in Debian 12, uses a checksum-verified AppImage tool, and builds the native Debian and Fedora-style RPM packages. The artifacts go in `dist/`.
 
 ```sh
-sh packaging/build-release.sh 0.1.1
+sh packaging/build-release.sh 0.1.2
 cd dist
-./Flydigi-Linux-0.1.1-x86_64.AppImage --appimage-extract-and-run demo
+./Flydigi-Linux-0.1.2-x86_64.AppImage --appimage-extract-and-run demo
 ```
 
 The AppImage and portable archive include runtime license notices and a Debian package and source-version manifest in `usr/share/licenses/`. The corresponding Debian sources are available from the [Debian source archive](https://sources.debian.org/). The native packages pull their runtime dependencies from the distribution's package manager.

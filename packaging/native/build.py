@@ -15,7 +15,7 @@ def build_deb(source, output, version, work):
     stage(source, root)
     notice = root / "usr/share/doc/flydigi-config/copyright"
     notice.write_text(
-        "Flydigi Config for Linux is licensed under GPL-3.0-only.\n\n"
+        "Flydigi-Linux is licensed under GPL-3.0-only.\n\n"
         + (source / "LICENSE").read_text()
     )
     installed_size = (sum(path.stat().st_size for path in root.rglob("*") if path.is_file()) + 1023) // 1024

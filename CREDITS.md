@@ -1,6 +1,6 @@
 # Credits
 
-**Flydigi Config for Linux is an AI-made project.** OpenAI Codex wrote most of the code and documentation with human direction. The project owner supplied the controller, tested behavior on real hardware, and guided the feature and interface decisions.
+**Flydigi-Linux is an AI-made project.** OpenAI Codex wrote most of the code and documentation with human direction. The project owner supplied the controller, tested behavior on real hardware, and guided the feature and interface decisions.
 
 ## Protocol research
 
