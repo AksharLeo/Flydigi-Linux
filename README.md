@@ -15,23 +15,23 @@ Other Flydigi models and Bluetooth configuration are pending. The offline demo w
 
 ## Download and install
 
-Download a package from [GitHub Releases](https://github.com/AksharLeo/Flydigi-Linux/releases). GitHub provides a SHA-256 digest for each release asset. The examples use v0.1.2.
+Download a package from the [latest GitHub release](https://github.com/AksharLeo/Flydigi-Linux/releases/latest), then open a terminal in your download folder. If the folder contains multiple versions of the same package, replace the filename pattern with the exact filename you downloaded. GitHub provides a SHA-256 digest for each release asset.
 
 | Format | Run or install |
 | --- | --- |
-| Debian and Ubuntu `.deb` | `sudo apt install ./flydigi-config_0.1.2_all.deb` |
-| Fedora `.rpm` | `sudo dnf install ./flydigi-config-0.1.2-1.noarch.rpm` |
-| Portable `.tar.gz` | `tar -xzf Flydigi-Linux-0.1.2-x86_64.tar.gz` then `./Flydigi-Linux-0.1.2-x86_64/AppRun` |
+| Debian and Ubuntu `.deb` | `sudo apt install ./flydigi-config_*_all.deb` |
+| Fedora `.rpm` | `sudo dnf install ./flydigi-config-*.noarch.rpm` |
+| Portable `.tar.gz` | `tar -xzf Flydigi-Linux-*-x86_64.tar.gz`. Run `./AppRun` from the extracted folder. |
 | AppImage | Mark the file executable and run it as shown below. |
 
 The native packages install the desktop launcher, the `flydigi-config` command, and the Direwolf 4 USB permissions rule. Reconnect your controller or receiver after installing the package. The AppImage and portable archive bundle Python, GTK 4, libusb, and evdev and target x86_64 Linux with glibc 2.36 or later. The archive can run directly after extraction.
 
 ```sh
-chmod +x Flydigi-Linux-0.1.2-x86_64.AppImage
-./Flydigi-Linux-0.1.2-x86_64.AppImage
+chmod +x Flydigi-Linux-*-x86_64.AppImage
+./Flydigi-Linux-*-x86_64.AppImage
 ```
 
-Use `demo` as an argument to try the app without a controller. If your system has no FUSE support, run the AppImage with `--appimage-extract-and-run` or use the portable archive. If either portable format reports a USB permissions error, install the rule supplied in the release using the steps below.
+Use `demo` as an argument to try the app without a controller. If your system has no FUSE support, run the AppImage with `--appimage-extract-and-run` or use the portable archive. If either portable format reports a USB permissions error, download the rule supplied in the release and use `./70-direwolf-station.rules` as the source path in the USB setup command below.
 
 ## Run from source
 
