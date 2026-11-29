@@ -65,6 +65,8 @@ def stage(source, appdir):
     copy(ARCH_LIB / "girepository-1.0", lib / "girepository-1.0")
     copy(Path("/usr/share/glib-2.0/schemas"), data / "glib-2.0/schemas")
     copy(Path("/etc/fonts"), appdir / "etc/fonts")
+    # Keep user font directories without importing rules for a newer host Fontconfig.
+    (appdir / "etc/fonts/conf.d/50-user.conf").unlink(missing_ok=True)
     copy(Path("/usr/share/fonts/truetype/dejavu"), data / "fonts/dejavu")
     font_config = appdir / "etc/fonts/fonts.conf"
     font_config.write_text(font_config.read_text().replace(
