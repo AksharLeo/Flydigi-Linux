@@ -14,9 +14,10 @@ def install(source, destination, mode=0o644):
 
 def stage(source, root):
     share = root / "usr/share"
-    for package in ("direwolf", "flydigi_config"):
+    for package in ("direwolf", "flydigi_linux"):
         for module in (source / package).glob("*.py"):
             install(module, share / "flydigi-config" / package / module.name)
+    install(source / "flydigi_config.py", share / "flydigi-config/flydigi_config.py")
     install(source / "packaging/native/flydigi-config", root / "usr/bin/flydigi-config", 0o755)
     assets = source / "packaging/appimage"
     desktop = share / "applications/org.flydigiconfig.FlydigiConfig.desktop"

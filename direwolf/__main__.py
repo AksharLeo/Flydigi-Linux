@@ -8,7 +8,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from flydigi_config import APP_NAME
+from flydigi_linux import APP_NAME
 
 from .protocol import Controller
 from .usb import DeviceError, USB, discover
@@ -69,6 +69,7 @@ def main(prog="direwolf"):
                 info["battery_percent_estimate"] = identity.battery_percent
                 info["battery_charging"] = identity.battery_charging
                 info["battery_full"] = identity.battery_full
+                info["battery_likely_full"] = identity.battery_likely_full
                 try:
                     info["active_slot"] = controller.active_slot() + 1
                 except DeviceError as error:

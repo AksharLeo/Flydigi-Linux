@@ -12,7 +12,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from flydigi_config import APP_NAME
+from flydigi_linux import APP_NAME
 
 from .gyro import run_xinput
 from .input import InputState, Joystick, VibrationPreview
@@ -349,7 +349,10 @@ class Station(Gtk.ApplicationWindow):
     def update_battery(self):
         identity = self.identities.get(self.device)
         self.battery_status.set_label(f"Battery · {identity.battery_label}" if identity else "Battery · Not read")
-        self.battery_status.set_tooltip_text("The controller reports coarse battery levels. The charge light can differ from the USB readout.")
+        detail = ("The controller reports four bars with charging stopped over USB. "
+                  "This matches the observed green light on the Direwolf 4." if identity and identity.battery_likely_full
+                  else "The controller reports coarse battery levels. The charge light can differ from the USB readout.")
+        self.battery_status.set_tooltip_text(detail)
         self.battery_bar.set_visible(identity is not None and identity.battery_percent is not None)
         if identity and identity.battery_percent is not None:
             self.battery_bar.set_value(identity.battery_percent)

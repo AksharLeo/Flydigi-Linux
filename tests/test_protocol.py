@@ -159,8 +159,17 @@ class ProtocolTests(TestCase):
         )
         for raw, percent, charging, label in cases:
             with self.subTest(raw=raw):
-                identity = Identity(132, "7.2.3.9", raw, 1, 6)
+                identity = Identity(132, "7.2.3.9", raw, 0, 6)
                 self.assertEqual(identity.battery_percent, percent)
                 self.assertEqual(identity.battery_charging, charging)
                 self.assertEqual(identity.battery_full, raw in (5, 0x24, 0x25))
                 self.assertEqual(identity.battery_label, label)
+
+    def test_wired_four_bars_with_charging_stopped_is_likely_full(self):
+        identity = Identity(132, "7.2.3.9", 0x04, 1, 6)
+        self.assertTrue(identity.battery_likely_full)
+        self.assertFalse(identity.battery_full)
+        self.assertEqual(identity.battery_percent, 80)
+        self.assertEqual(identity.battery_label, "Likely full (4/5 bars)")
+        self.assertFalse(Identity(132, "7.2.3.9", 0x14, 1, 6).battery_likely_full)
+        self.assertFalse(Identity(132, "7.2.3.9", 0x04, 0, 6).battery_likely_full)

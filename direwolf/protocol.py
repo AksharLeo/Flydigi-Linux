@@ -60,10 +60,17 @@ class Identity:
         return self.battery == 6 or self.battery >> 4 == 1
 
     @property
+    def battery_likely_full(self):
+        # The wired FP4 reported 0x04 with the full-charge light on.
+        return self.connection == 1 and self.battery == 0x04
+
+    @property
     def battery_label(self):
         percent = self.battery_percent
         if self.battery_full:
             return "Full (100%)"
+        if self.battery_likely_full:
+            return "Likely full (4/5 bars)"
         if self.battery_level == 4:
             return "Charging (4/5 bars)" if self.battery_charging else "High (4/5 bars)"
         if self.battery_charging:

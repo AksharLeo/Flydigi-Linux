@@ -24,4 +24,4 @@ sed "s|@APPDIR@|$escaped_root|g" "$lib/loaders.cache.in" > "$cache"
 export GDK_PIXBUF_MODULE_FILE="$cache"
 export LD_LIBRARY_PATH="$lib"
 
-"$usr/bin/python3.11" -P -s -m flydigi_config "$@"
+"$usr/bin/python3.11" -P -s -m flydigi_linux "$@"

@@ -40,8 +40,8 @@ Install your distribution's Python 3, GTK 4, PyGObject, Pycairo with its PyGObje
 From this directory:
 
 ```sh
-/usr/bin/python3 -m flydigi_config demo
-/usr/bin/python3 -m flydigi_config
+/usr/bin/python3 -m flydigi_linux demo
+/usr/bin/python3 -m flydigi_linux
 ```
 
 If the controller appears but its USB node is inaccessible, install the rule once and reconnect the receiver or USB cable.
@@ -82,7 +82,7 @@ Leave the controller in XInput. Load the active slot, choose **Gyro → Mouse**,
 
 The current receiver was tested at its 1000 Hz setting. The mapper uses elapsed time to keep motion gain consistent across polling rates. Games need to accept simultaneous mouse and gamepad input. Closing the app or stopping gyro mouse releases the virtual devices and returns the controller to `xpad`.
 
-Run just the mouse and gamepad bridge from a terminal with `/usr/bin/python3 -m flydigi_config gyro-mouse`. Use **Ctrl+C** to stop it.
+Run just the mouse and gamepad bridge from a terminal with `/usr/bin/python3 -m flydigi_linux gyro-mouse`. Use **Ctrl+C** to stop it.
 
 On the **Buttons** page, hover over a hotspot on the Direwolf 4 drawing to see its assignment, then click to edit it. The rear view contains M1, M2, and the trigger hotspots. The dropdown also supports keyboard selection. The artwork follows the Appearance page of [Flydigi's Direwolf 4 manual](https://shops.flydigi.com/pages/flydigi-user-manual).
 
@@ -90,20 +90,20 @@ On **Sticks** and **Gyro**, drag the graph points to adjust the response. **Trig
 
 **Input test** starts monitoring when you open it and shows live presses, stick positions, and trigger travel. Select **Detect M1/M2** in **Input test** or **Buttons** to opt into separate rear-button highlights. The regular Linux driver reports the paddles' mapped outputs. Individual detection briefly reconnects the controller as a virtual XInput gamepad and needs desktop-user access to `/dev/uinput`. Use **Stop M1/M2 detection** to return to the regular driver and keep monitoring mapped inputs. Detection also stops when you leave both pages. Gyro mouse detects the paddles too, and Input test displays the measured USB rate in either session.
 
-The sidebar battery readout updates when a profile is loaded or the battery refresh button is pressed. The percentage is estimated from the controller's six reported levels. The app shows **High (4/5 bars)** when the controller reports level 4, and **Full (100%)** when it reports level 5 or an explicit full-charge status.
+The sidebar battery readout updates when a profile is loaded or the battery refresh button is pressed. The percentage is estimated from the controller's six reported levels. A wired Direwolf 4 can keep reporting four bars after its light turns green. The app shows **Likely full (4/5 bars)** when it sees four bars with charging stopped over USB. **Full (100%)** is reserved for level 5 or an explicit full-charge status.
 
 The configured polling rate is read when the controller is selected or refreshed. It appears in the sidebar, **Device**, and **Input test**, where the measured reports per second are shown separately. Change the configured rate in **Device** with **Set polling rate**. Open **Vibration** inside **Input test** to edit the loaded slot's vibration settings or run short and continuous tests without reconnecting the gamepad. Switch either motor on individually or use **Both motors**. The continuous test uses the draft strengths, defaults to 50% per motor when no slot is loaded, and stops when you leave the page.
 
 ## Command line and tests
 
 ```sh
-/usr/bin/python3 -m flydigi_config list
-/usr/bin/python3 -m flydigi_config probe
-/usr/bin/python3 -m flydigi_config dump 1 slot1.bin
+/usr/bin/python3 -m flydigi_linux list
+/usr/bin/python3 -m flydigi_linux probe
+/usr/bin/python3 -m flydigi_linux dump 1 slot1.bin
 /usr/bin/python3 -m unittest discover -s tests -v
 ```
 
-The original `python3 -m direwolf` command remains available. Existing backups and USB rules keep their original paths.
+The former `python3 -m flydigi_config` and `python3 -m direwolf` commands remain available. Existing backups and USB rules keep their original paths.
 
 See [Contributing](CONTRIBUTING.md) for the code layout and model testing, and [research and hardware notes](RESEARCH.md) for protocol details.
 

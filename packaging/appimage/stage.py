@@ -46,9 +46,9 @@ def stage(source, appdir):
     (appdir / "AppRun").chmod(0o755)
     (appdir / ".DirIcon").symlink_to("flydigi-config.svg")
 
-    for package in ("direwolf", "flydigi_config", "udev"):
+    for package in ("direwolf", "flydigi_linux", "udev"):
         copy(source / package, app / package)
-    for file in ("README.md", "CREDITS.md", "LICENSE"):
+    for file in ("README.md", "CREDITS.md", "LICENSE", "flydigi_config.py"):
         copy(source / file, app / file)
 
     python = Path("/usr/bin/python3.11")
