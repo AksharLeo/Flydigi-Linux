@@ -142,7 +142,7 @@ class Station(Gtk.ApplicationWindow):
         self.stream_stop = None
         self.stream_kind = None
         self.stream_online = False
-        self.auto_paddles = True
+        self.auto_paddles = False
         self.monitor_requested = True
         self.after_paddles = None
         self.close_after_stream = False
@@ -349,7 +349,7 @@ class Station(Gtk.ApplicationWindow):
     def update_battery(self):
         identity = self.identities.get(self.device)
         self.battery_status.set_label(f"Battery · {identity.battery_label}" if identity else "Battery · Not read")
-        self.battery_status.set_tooltip_text("The controller reports battery in steps of 20%.")
+        self.battery_status.set_tooltip_text("The controller reports coarse battery levels. The charge light can differ from the USB readout.")
         self.battery_bar.set_visible(identity is not None and identity.battery_percent is not None)
         if identity and identity.battery_percent is not None:
             self.battery_bar.set_value(identity.battery_percent)

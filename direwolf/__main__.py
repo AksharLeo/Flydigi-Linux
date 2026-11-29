@@ -68,6 +68,7 @@ def main(prog="direwolf"):
                 info = asdict(identity)
                 info["battery_percent_estimate"] = identity.battery_percent
                 info["battery_charging"] = identity.battery_charging
+                info["battery_full"] = identity.battery_full
                 try:
                     info["active_slot"] = controller.active_slot() + 1
                 except DeviceError as error:

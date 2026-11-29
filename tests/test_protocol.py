@@ -146,11 +146,14 @@ class ProtocolTests(TestCase):
         cases = (
             (0, 0, False, "≈0%"),
             (3, 60, False, "≈60%"),
-            (5, 100, False, "≈100%"),
+            (4, 80, False, "High (4/5 bars)"),
+            (5, 100, False, "Full (100%)"),
             (6, None, True, "Charging"),
             (0x12, 40, True, "Charging (≈40%)"),
+            (0x14, 80, True, "Charging (4/5 bars)"),
             (0x15, 100, True, "Charging (≈100%)"),
-            (0x25, 100, False, "≈100%"),
+            (0x24, 100, False, "Full (100%)"),
+            (0x25, 100, False, "Full (100%)"),
             (0x1F, None, True, "Charging"),
             (0xFF, None, False, "Unknown"),
         )
@@ -159,4 +162,5 @@ class ProtocolTests(TestCase):
                 identity = Identity(132, "7.2.3.9", raw, 1, 6)
                 self.assertEqual(identity.battery_percent, percent)
                 self.assertEqual(identity.battery_charging, charging)
+                self.assertEqual(identity.battery_full, raw in (5, 0x24, 0x25))
                 self.assertEqual(identity.battery_label, label)

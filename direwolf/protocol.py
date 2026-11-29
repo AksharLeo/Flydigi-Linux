@@ -39,9 +39,21 @@ class Identity:
     motion_sensor: int
 
     @property
-    def battery_percent(self):
+    def battery_level(self):
         level = self.battery & 0x0F
-        return level * 20 if level <= 5 else None
+        return level if level <= 5 else None
+
+    @property
+    def battery_percent(self):
+        level = self.battery_level
+        if self.battery_full:
+            return 100
+        return level * 20 if level is not None else None
+
+    @property
+    def battery_full(self):
+        level = self.battery_level
+        return level is not None and (self.battery >> 4 == 2 or (level == 5 and not self.battery_charging))
 
     @property
     def battery_charging(self):
@@ -50,6 +62,10 @@ class Identity:
     @property
     def battery_label(self):
         percent = self.battery_percent
+        if self.battery_full:
+            return "Full (100%)"
+        if self.battery_level == 4:
+            return "Charging (4/5 bars)" if self.battery_charging else "High (4/5 bars)"
         if self.battery_charging:
             return f"Charging (≈{percent}%)" if percent is not None else "Charging"
         return f"≈{percent}%" if percent is not None else "Unknown"
