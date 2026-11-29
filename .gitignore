@@ -5,3 +5,4 @@ __pycache__/
 /.codex/
 /.venv/
 /slot*.bin
+/dist/

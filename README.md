@@ -13,7 +13,18 @@ A native GTK 4 app for configuring and testing Flydigi controllers on Linux. The
 
 Other Flydigi models and Bluetooth configuration are pending. The offline demo works without a controller.
 
-## Run
+## Run the AppImage
+
+Download the x86_64 AppImage and `SHA256SUMS` from [GitHub Releases](https://github.com/AksharLeo/Flydigi-Linux/releases). The AppImage bundles Python, GTK 4, libusb, and evdev. It targets x86_64 Linux with glibc 2.36 or later.
+
+```sh
+chmod +x Flydigi-Linux-0.1.0-x86_64.AppImage
+./Flydigi-Linux-0.1.0-x86_64.AppImage
+```
+
+Use `demo` as an argument to try the app without a controller. If your system has no FUSE support, run the AppImage with `--appimage-extract-and-run`. The release also includes the same USB permissions rule used by the source installation below. Install that downloaded rule if the app reports a USB permissions error.
+
+## Run from source
 
 Install your distribution's Python 3, GTK 4, PyGObject, Pycairo with its PyGObject Cairo bindings, and libusb 1.0 runtime. Use the system Python if PyGObject came from your distribution. The profile and device CLI commands need Python and libusb. Vibration tests, paddle detection, and gyro mouse need the distribution's Python evdev package. Paddle detection and gyro mouse also need desktop-user access to `/dev/uinput`.
 

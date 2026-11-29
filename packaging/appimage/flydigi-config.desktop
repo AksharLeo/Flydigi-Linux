@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Flydigi Config for Linux
+Comment=Configure and test Flydigi controllers
+Exec=AppRun
+Icon=flydigi-config
+Categories=Utility;
+Terminal=false

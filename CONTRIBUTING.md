@@ -9,6 +9,19 @@ Run these from the repository root with the system Python.
 
 The demo lets you exercise profile editing without opening USB hardware. Unit tests cover profile encoding, protocol transactions, and motion decoding.
 
+## Build the AppImage
+
+On x86_64 Linux with Docker, curl, and sha256sum, run the build script from the repository root. It stages the app in a Debian 12 container and uses a checksum-verified AppImage tool to produce the release files in `dist/`.
+
+```sh
+sh packaging/appimage/build.sh 0.1.0
+cd dist
+sha256sum -c SHA256SUMS
+./Flydigi-Linux-0.1.0-x86_64.AppImage --appimage-extract-and-run demo
+```
+
+The AppImage includes runtime license notices and a Debian package and source-version manifest in `usr/share/licenses/`. The corresponding Debian sources are available from the [Debian source archive](https://sources.debian.org/).
+
 ## Code layout
 
 - `flydigi_config/` is the public launcher and holds the app name.

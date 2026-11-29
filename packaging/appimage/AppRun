@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+root=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
+usr="$root/usr"
+lib="$usr/lib/x86_64-linux-gnu"
+export PYTHONHOME="$usr"
+export PYTHONPATH="$usr/share/flydigi-config:$usr/lib/python3/dist-packages"
+export PYTHONNOUSERSITE=1
+export PYTHONDONTWRITEBYTECODE=1
+export GI_TYPELIB_PATH="$lib/girepository-1.0"
+export GSETTINGS_SCHEMA_DIR="$usr/share/glib-2.0/schemas"
+export FONTCONFIG_FILE="$root/etc/fonts/fonts.conf"
+export FONTCONFIG_PATH="$root/etc/fonts"
+export XDG_DATA_DIRS="$usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export GSK_RENDERER="${GSK_RENDERER:-cairo}"
+export GSETTINGS_BACKEND="${GSETTINGS_BACKEND:-memory}"
+
+cache=$(mktemp "${TMPDIR:-/tmp}/flydigi-icons.XXXXXXXX")
+trap 'rm -f -- "$cache"' EXIT
+escaped_root=$(printf '%s\n' "$root" | sed 's/[\\&|]/\\&/g')
+sed "s|@APPDIR@|$escaped_root|g" "$lib/loaders.cache.in" > "$cache"
+export GDK_PIXBUF_MODULE_FILE="$cache"
+export LD_LIBRARY_PATH="$lib"
+
+"$usr/bin/python3.11" -P -s -m flydigi_config "$@"
