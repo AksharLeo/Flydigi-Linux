@@ -38,17 +38,17 @@ def linked_libraries(roots):
 def stage(source, appdir):
     lib = appdir / ARCH_LIB.relative_to("/")
     data = appdir / "usr/share"
-    app = data / "flydigi-config"
+    app = data / "flydigi-linux"
     packaging = source / "packaging/appimage"
     appdir.mkdir()
-    for name in ("AppRun", "flydigi-config.desktop", "flydigi-config.svg"):
+    for name in ("AppRun", "flydigi-linux.desktop", "flydigi-linux.svg"):
         copy(packaging / name, appdir / name)
     (appdir / "AppRun").chmod(0o755)
-    (appdir / ".DirIcon").symlink_to("flydigi-config.svg")
+    (appdir / ".DirIcon").symlink_to("flydigi-linux.svg")
 
     for package in ("direwolf", "flydigi_linux", "udev"):
         copy(source / package, app / package)
-    for file in ("README.md", "CREDITS.md", "LICENSE", "flydigi_config.py"):
+    for file in ("README.md", "CREDITS.md", "LICENSE"):
         copy(source / file, app / file)
 
     python = Path("/usr/bin/python3.11")

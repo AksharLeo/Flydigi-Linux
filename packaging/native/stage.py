@@ -17,14 +17,12 @@ def stage(source, root):
     for package in ("direwolf", "flydigi_linux"):
         for module in (source / package).glob("*.py"):
             install(module, share / "flydigi-linux" / package / module.name)
-    install(source / "flydigi_config.py", share / "flydigi-linux/flydigi_config.py")
     install(source / "packaging/native/flydigi-linux", root / "usr/bin/flydigi-linux", 0o755)
-    (root / "usr/bin/flydigi-config").symlink_to("flydigi-linux")
     assets = source / "packaging/appimage"
     desktop = share / "applications/org.flydigiconfig.FlydigiConfig.desktop"
     desktop.parent.mkdir(parents=True, exist_ok=True)
-    desktop.write_text((assets / "flydigi-config.desktop").read_text().replace("Exec=AppRun", "Exec=flydigi-linux"))
-    install(assets / "flydigi-config.svg", share / "icons/hicolor/scalable/apps/flydigi-config.svg")
+    desktop.write_text((assets / "flydigi-linux.desktop").read_text().replace("Exec=AppRun", "Exec=flydigi-linux"))
+    install(assets / "flydigi-linux.svg", share / "icons/hicolor/scalable/apps/flydigi-linux.svg")
     for name in ("README.md", "CREDITS.md", "LICENSE"):
         install(source / name, share / "doc/flydigi-linux" / name)
     rule = "70-direwolf-station.rules"

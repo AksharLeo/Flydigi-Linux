@@ -31,7 +31,6 @@ Installed-Size: {installed_size}
 Depends: python3 (>= 3.11), python3-gi, python3-gi-cairo, python3-cairo, python3-evdev, gir1.2-gtk-4.0 (>= 4.8), libusb-1.0-0, udev
 Conflicts: flydigi-config
 Replaces: flydigi-config
-Provides: flydigi-config (= {version})
 Homepage: https://github.com/AksharLeo/Flydigi-Linux
 Description: Flydigi controller configuration for Linux
  Configure profiles, button assignments, gyro and vibration for the Flydigi

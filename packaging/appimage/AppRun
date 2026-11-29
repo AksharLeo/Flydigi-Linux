@@ -6,7 +6,7 @@ root=${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}
 usr="$root/usr"
 lib="$usr/lib/x86_64-linux-gnu"
 export PYTHONHOME="$usr"
-export PYTHONPATH="$usr/share/flydigi-config:$usr/lib/python3/dist-packages"
+export PYTHONPATH="$usr/share/flydigi-linux:$usr/lib/python3/dist-packages"
 export PYTHONNOUSERSITE=1
 export PYTHONDONTWRITEBYTECODE=1
 export GI_TYPELIB_PATH="$lib/girepository-1.0"

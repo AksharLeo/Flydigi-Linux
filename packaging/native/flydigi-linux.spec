@@ -14,7 +14,6 @@ Requires: gobject-introspection
 Requires: gtk4 >= 4.8
 Requires: libusb1
 Requires: systemd-udev
-Provides: flydigi-config = %{version}-%{release}
 Obsoletes: flydigi-config < %{version}-%{release}
 
 %description
@@ -41,8 +40,7 @@ fi
 %doc %{_docdir}/%{name}/README.md
 %doc %{_docdir}/%{name}/CREDITS.md
 %{_bindir}/flydigi-linux
-%{_bindir}/flydigi-config
 %{_datadir}/flydigi-linux/
 %{_datadir}/applications/org.flydigiconfig.FlydigiConfig.desktop
-%{_datadir}/icons/hicolor/scalable/apps/flydigi-config.svg
+%{_datadir}/icons/hicolor/scalable/apps/flydigi-linux.svg
 /usr/lib/udev/rules.d/70-direwolf-station.rules

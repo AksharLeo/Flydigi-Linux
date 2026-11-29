@@ -6,6 +6,6 @@ import sys
 os.environ.setdefault("GSK_RENDERER", "cairo")
 sys.path.insert(0, "/usr/share/flydigi-linux")
 
-from direwolf.__main__ import main
+from flydigi_linux.__main__ import main
 
-raise SystemExit(main(prog="flydigi-linux"))
+raise SystemExit(main())

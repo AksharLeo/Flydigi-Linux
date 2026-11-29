@@ -24,7 +24,7 @@ Download a package from the [latest GitHub release](https://github.com/AksharLeo
 | Portable `.tar.gz` | `tar -xzf Flydigi-Linux-*-x86_64.tar.gz`. Run `./AppRun` from the extracted folder. |
 | AppImage | Mark the file executable and run it as shown below. |
 
-The native packages install the desktop launcher, the `flydigi-linux` command, and the Direwolf 4 USB permissions rule. Installing them replaces the older `flydigi-config` package and keeps that command as an alias. Reconnect your controller or receiver after installing. The AppImage and portable archive bundle Python, GTK 4, libusb, and evdev and target x86_64 Linux with glibc 2.36 or later. The archive can run directly after extraction.
+The native packages install the desktop launcher, the `flydigi-linux` command, and the Direwolf 4 USB permissions rule. Installing them replaces the older `flydigi-config` package. Reconnect your controller or receiver after installing. The AppImage and portable archive bundle Python, GTK 4, libusb, and evdev and target x86_64 Linux with glibc 2.36 or later. The archive can run directly after extraction.
 
 ```sh
 chmod +x Flydigi-Linux-*-x86_64.AppImage
@@ -102,8 +102,6 @@ The configured polling rate is read when the controller is selected or refreshed
 /usr/bin/python3 -m flydigi_linux dump 1 slot1.bin
 /usr/bin/python3 -m unittest discover -s tests -v
 ```
-
-The former `python3 -m flydigi_config` and `python3 -m direwolf` commands remain available. Existing backups and USB rules keep their original paths.
 
 See [Contributing](CONTRIBUTING.md) for the code layout and model testing, and [research and hardware notes](RESEARCH.md) for protocol details.
 

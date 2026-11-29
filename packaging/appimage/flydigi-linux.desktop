@@ -4,6 +4,6 @@ Type=Application
 Name=Flydigi-Linux
 Comment=Configure and test Flydigi controllers
 Exec=AppRun
-Icon=flydigi-config
+Icon=flydigi-linux
 Categories=Utility;
 Terminal=false
