@@ -1,0 +1,9 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-only
+import sys
+
+sys.path.insert(0, "/usr/share/flydigi-config")
+
+from direwolf.__main__ import main
+
+raise SystemExit(main(prog="flydigi-config"))

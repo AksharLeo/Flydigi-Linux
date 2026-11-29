@@ -31,8 +31,10 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
     --mount "type=bind,source=$stage,target=/out" flydigi-linux-appimage:bookworm
 
 artifact="Flydigi-Linux-$version-x86_64.AppImage"
+archive="Flydigi-Linux-$version-x86_64.tar.gz"
 ARCH=x86_64 VERSION="$version" APPIMAGE_EXTRACT_AND_RUN=1 "$tool" --no-appstream \
     --runtime-file "$stage/runtime-x86_64" "$stage/Flydigi-Linux.AppDir" "$out/$artifact"
+tar -C "$stage" --owner=0 --group=0 --numeric-owner \
+    --transform "s/^Flydigi-Linux\.AppDir/Flydigi-Linux-$version-x86_64/" \
+    -czf "$out/$archive" Flydigi-Linux.AppDir
 cp "$src/udev/70-direwolf-station.rules" "$out/"
-cd "$out"
-sha256sum "$artifact" 70-direwolf-station.rules > SHA256SUMS

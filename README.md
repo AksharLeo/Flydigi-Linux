@@ -13,16 +13,25 @@
 
 Other Flydigi models and Bluetooth configuration are pending. The offline demo works without a controller.
 
-## Run the AppImage
+## Download and install
 
-Download the x86_64 AppImage and `SHA256SUMS` from [GitHub Releases](https://github.com/AksharLeo/Flydigi-Linux/releases). The AppImage bundles Python, GTK 4, libusb, and evdev. It targets x86_64 Linux with glibc 2.36 or later.
+Download a package from [GitHub Releases](https://github.com/AksharLeo/Flydigi-Linux/releases). GitHub provides a SHA-256 digest for each release asset. The examples use v0.1.1.
+
+| Format | Run or install |
+| --- | --- |
+| Debian and Ubuntu `.deb` | `sudo apt install ./flydigi-config_0.1.1_all.deb` |
+| Fedora `.rpm` | `sudo dnf install ./flydigi-config-0.1.1-1.noarch.rpm` |
+| Portable `.tar.gz` | `tar -xzf Flydigi-Linux-0.1.1-x86_64.tar.gz` then `./Flydigi-Linux-0.1.1-x86_64/AppRun` |
+| AppImage | Mark the file executable and run it as shown below. |
+
+The native packages install the desktop launcher, the `flydigi-config` command, and the Direwolf 4 USB permissions rule. Reconnect your controller or receiver after installing the package. The AppImage and portable archive bundle Python, GTK 4, libusb, and evdev and target x86_64 Linux with glibc 2.36 or later. The archive can run directly after extraction.
 
 ```sh
-chmod +x Flydigi-Linux-0.1.0-x86_64.AppImage
-./Flydigi-Linux-0.1.0-x86_64.AppImage
+chmod +x Flydigi-Linux-0.1.1-x86_64.AppImage
+./Flydigi-Linux-0.1.1-x86_64.AppImage
 ```
 
-Use `demo` as an argument to try the app without a controller. If your system has no FUSE support, run the AppImage with `--appimage-extract-and-run`. The release also includes the same USB permissions rule used by the source installation below. Install that downloaded rule if the app reports a USB permissions error.
+Use `demo` as an argument to try the app without a controller. If your system has no FUSE support, run the AppImage with `--appimage-extract-and-run` or use the portable archive. If either portable format reports a USB permissions error, install the rule supplied in the release using the steps below.
 
 ## Run from source
 
