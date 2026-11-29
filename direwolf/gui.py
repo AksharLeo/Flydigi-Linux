@@ -3,6 +3,7 @@
 
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from threading import Event, Thread
 
@@ -16,13 +17,16 @@ from flydigi_linux import APP_NAME
 
 from .gyro import run_xinput
 from .input import InputState, Joystick, VibrationPreview
-from .library import backup_directory, save_backup, write_profile
+from .library import backup_directory, backup_files, save_backup, write_profile
 from .mouse import native_mice
 from .profile import (
     Action, BUTTONS, FACTORY_PROFILE_MODELS, Macro, Profile, STICK_DIRECTIONS,
     rescale_trigger_window, sample_profile,
 )
-from .protocol import Controller, REPORT_RATES, STANDBY_MINUTES, change_report_rate, change_standby, save_onboard
+from .protocol import (
+    Controller, REPORT_RATES, STANDBY_MINUTES, change_quick_switch,
+    change_report_rate, change_standby, save_onboard,
+)
 from .usb import DeviceError, USB, discover
 from .widgets import ControllerDiagram, InputDashboard, absolute_curve, stick_curve
 
@@ -53,6 +57,7 @@ CSS = """
   background: transparent; color: #192f49; border: 1px solid transparent;
   box-shadow: none; text-shadow: none; font-weight: 750; }
 .station button.hotspot.round { border-radius: 40px; }
+.station button.hotspot.compact-label { font-size: 9px; }
 .station button.hotspot:hover, .station button.hotspot:focus-visible { background: #f1f7ff;
   border-color: #2e68a6; color: #10213d; }
 .station button.hotspot.selected { background: #b7d6ff; border-color: #245589; color: #10213d; }
@@ -75,7 +80,7 @@ PAGE_DESCRIPTIONS = {
     "Gyro": "Use controller motion to aim with the mouse or move a stick. Set the activation button and sensitivity here.",
     "Vibration": "Set the strength of each grip motor and test the motors individually.",
     "Macros": "Build timed sequences of button presses and stick movements, then assign them to a controller button.",
-    "Device": "Read or change controller-wide settings such as the USB polling rate and standby timer.",
+    "Device": "Set profile shortcuts, USB polling rate, and the standby timer.",
     "Input test": "Watch button presses, stick position and trigger travel. Check the USB report rate or test the grip motors.",
 }
 
@@ -134,6 +139,7 @@ class Station(Gtk.ApplicationWindow):
         self.executor = ThreadPoolExecutor(max_workers=1)
         self.busy = False
         self.rendering = False
+        self.rendered_page = None
         self.devices = []
         self.native_mouse = False
         self.mapping_source = 4
@@ -176,8 +182,10 @@ class Station(Gtk.ApplicationWindow):
         files.append("Restore from backup…", "win.restore")
         self.files_menu.set_menu_model(files)
         titlebar.pack_end(self.files_menu)
+        titlebar.pack_end(Gtk.Button(label="Manage backups", action_name="win.manage-backups"))
         for name, callback in (("save", self.save), ("import", self.import_file), ("export", self.export),
-                               ("restore", lambda *_: self.import_file(backups=True))):
+                               ("restore", lambda *_: self.import_file(backups=True)),
+                               ("manage-backups", self.manage_backups)):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", callback)
             self.add_action(action)
@@ -219,6 +227,7 @@ class Station(Gtk.ApplicationWindow):
         self.slot_menu = Gtk.DropDown.new_from_strings([f"Slot {index}" for index in range(1, 5)])
         rail.append(self.slot_menu)
         self.load_button = button("Load selected slot", self.load)
+        self.load_button.set_tooltip_text("Load the full profile into every editor.")
         self.activate_button = button("Make slot active", self.activate_slot)
         rail.append(self.load_button)
         rail.append(self.activate_button)
@@ -260,7 +269,6 @@ class Station(Gtk.ApplicationWindow):
         footer.append(self.dirty_badge)
         self.discard_button = button("Revert draft", self.discard)
         self.factory_button = button("Restore defaults", self.restore_defaults)
-        self.factory_button.set_tooltip_text("Load Flydigi's factory settings into the draft for this slot.")
         self.save_button = button("Save to controller", self.save, True)
         self.save_button.set_tooltip_text("Save the loaded profile (Ctrl+S)")
         for action in (self.discard_button, self.factory_button, self.save_button):
@@ -325,7 +333,7 @@ class Station(Gtk.ApplicationWindow):
         factory_supported = self.demo or (self.loaded_hardware and self.loaded_hardware[0] in FACTORY_PROFILE_MODELS)
         self.factory_button.set_sensitive(loaded and bool(factory_supported))
         self.factory_button.set_tooltip_text(
-            "Load Flydigi's factory settings into the draft for this slot."
+            "Stage factory defaults for the entire loaded profile. Save to apply them on the controller."
             if not loaded or factory_supported else "Factory settings aren't available for this controller variant."
         )
         self.dirty_badge.set_visible(self.dirty)
@@ -336,7 +344,8 @@ class Station(Gtk.ApplicationWindow):
         self.lookup_action("save").set_enabled(save_enabled)
         for name in ("import", "export", "restore"):
             self.lookup_action(name).set_enabled(loaded)
-        self.files_menu.set_sensitive(loaded)
+        self.lookup_action("manage-backups").set_enabled(not self.busy)
+        self.files_menu.set_sensitive(not self.busy)
         self.spinner.set_visible(self.busy)
         self.spinner.set_spinning(self.busy)
         if self.loaded:
@@ -445,7 +454,7 @@ class Station(Gtk.ApplicationWindow):
             self.form_errors.clear()
             if identity:
                 self.identities[device] = identity
-            self.status.set_label(f"Loaded onboard slot {slot + 1}.")
+            self.status.set_label(f"Loaded the full profile from onboard slot {slot + 1}.")
 
         self.task(f"Loading slot {slot + 1}…", work, done)
 
@@ -517,15 +526,75 @@ class Station(Gtk.ApplicationWindow):
         slot = self.loaded[1] + 1
 
         def apply():
-            self.profile.restore_defaults(model)
+            profile = Profile(self.baseline)
+            profile.restore_defaults(model)
+            self.profile = profile
             self.form_errors.clear()
-            message = (f"Factory defaults staged for slot {slot}. Save to apply them." if self.dirty
+            message = (f"All profile defaults staged for slot {slot}. Save to apply them on the controller." if self.dirty
                        else f"Slot {slot} already uses the factory defaults.")
             self.status.set_label(message)
             self.render_page()
 
-        self.confirm_draft(f"Replace the draft for slot {slot} with factory defaults?", apply,
+        self.confirm_draft(f"Restore all profile settings for slot {slot} to factory defaults?", apply,
                            discard_label="Restore defaults")
+
+    def manage_backups(self, *_):
+        window = Gtk.Window(
+            title="Manage backups", transient_for=self, modal=True, default_width=540, default_height=380,
+        )
+        window.add_css_class("station")
+        content = box(True, 12, "stage")
+        window.set_child(content)
+        content.append(label("Controller profile backups", "section"))
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        entries = box(True, 6)
+        scroll.set_child(entries)
+        content.append(scroll)
+        status = label("", "muted")
+        content.append(status)
+
+        def refresh():
+            while child := entries.get_first_child():
+                entries.remove(child)
+            try:
+                paths = backup_files()
+            except OSError as error:
+                entries.append(label(f"Could not list backups. {error}", "error-text"))
+                return
+            if not paths:
+                entries.append(label("No profile backups yet.", "muted"))
+            for path in paths:
+                delete = button("Delete…", lambda _, backup=path: confirm_delete(backup))
+                delete.update_property([Gtk.AccessibleProperty.LABEL], [f"Delete backup {path.name}"])
+                entries.append(row(path.name, delete))
+
+        def confirm_delete(path):
+            confirmation = Gtk.MessageDialog(
+                transient_for=window, modal=True, text="Delete this backup permanently?", secondary_text=path.name,
+            )
+            confirmation.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            confirmation.add_button("Delete", Gtk.ResponseType.ACCEPT).add_css_class("destructive-action")
+            confirmation.set_default_response(Gtk.ResponseType.CANCEL)
+
+            def response(dialog, result):
+                dialog.destroy()
+                if result != Gtk.ResponseType.ACCEPT:
+                    return
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    status.set_label("This backup has already been removed.")
+                except OSError as error:
+                    status.set_label(f"Could not delete the backup. {error}")
+                else:
+                    status.set_label(f"Deleted {path.name}.")
+                refresh()
+
+            confirmation.connect("response", response)
+            confirmation.present()
+
+        refresh()
+        window.present()
 
     def choose_file(self, saving, handle, backups=False):
         action = Gtk.FileChooserAction.SAVE if saving else Gtk.FileChooserAction.OPEN
@@ -640,11 +709,12 @@ class Station(Gtk.ApplicationWindow):
             self.stop_input()
             self.show_button_input = None
             self.paddle_button = None
+            if self.rendered_page is not None:
+                previous = self.content[self.rendered_page]
+                while child := previous.get_first_child():
+                    previous.remove(child)
             page = self.content[name]
-            child = page.get_first_child()
-            while child:
-                page.remove(child)
-                child = page.get_first_child()
+            self.rendered_page = name
             if name != "Overview":
                 titles = box(True, 4)
                 titles.append(label("PROFILE EDITOR" if name not in ("Device", "Input test") else "CONTROLLER", "eyebrow"))
@@ -702,7 +772,11 @@ class Station(Gtk.ApplicationWindow):
             self.update_controls()
 
     def bind_editor(self, controls, key, apply, feedback):
+        profile = self.profile
+
         def edited(*_):
+            if self.rendering or self.profile is not profile:
+                return
             try:
                 apply()
             except (DeviceError, ValueError) as error:
@@ -748,12 +822,17 @@ class Station(Gtk.ApplicationWindow):
         page.append(card)
 
         profiles = box(True, 10)
-        profiles.append(label("Onboard profiles", "section"))
+        profiles.append(row("Onboard profiles", self.active_slot_refresh()) if self.device else
+                        label("Onboard profiles", "section"))
+        settings = self.settings.get(self.device)
+        quick_switch = settings.quick_switch if settings else None
         slots = box(False, 9)
         slots.set_homogeneous(True)
         for slot in range(4):
             tile_content = box(True, 6)
             tile_content.append(label(f"Slot {slot + 1}", "section"))
+            if quick_switch:
+                tile_content.append(label(f"Fn + {'ABXY'[slot]}", "muted"))
             editing = self.loaded == (self.device, slot)
             active = self.active == slot and self.active_device == self.device
             tile_content.append(label(
@@ -766,6 +845,8 @@ class Station(Gtk.ApplicationWindow):
             tile.connect("clicked", lambda _, index=slot: self.open_tile(index))
             slots.append(tile)
         profiles.append(slots)
+        if quick_switch is False:
+            profiles.append(label("Enable Fast Swap Config in Device to switch slots from the controller.", "muted"))
         page.append(profiles)
         if self.profile:
             profile = self.profile
@@ -785,6 +866,22 @@ class Station(Gtk.ApplicationWindow):
         self.slot_menu.set_selected(slot)
         self.load()
 
+    def active_slot_refresh(self):
+        device = self.device
+
+        def read(*_):
+            def done(result):
+                identity, slot = result
+                self.identities[device] = identity
+                self.active, self.active_device = slot, device
+                self.status.set_label(f"Slot {slot + 1} is active.")
+
+            self.task("Reading active slot…", lambda: self.on_controller(device, lambda c: c.active_slot()), done)
+
+        refresh = button("Read active slot", read)
+        refresh.set_sensitive(not self.stream_running)
+        return refresh
+
     def buttons_page(self, page):
         columns = Gtk.FlowBox(
             selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=1,
@@ -802,13 +899,20 @@ class Station(Gtk.ApplicationWindow):
         editor.append(row("Button assignment", source_menu))
         editor.append(assignment)
         button_indices = {key: index for index, key in enumerate(BUTTONS)}
+        profile = self.profile
 
         def describe(key):
-            target, mode, rate = self.profile.binding(key)
+            target, mode, rate = profile.binding(key)
             if target == 32:
                 return "Macro"
-            output = OUTPUTS.get(target, "Keyboard / mouse" if target == 254 else f"Value {target}")
+            output = BUTTONS[key] if target == 255 and key < 16 else OUTPUTS.get(
+                target, "Keyboard / mouse" if target == 254 else f"Value {target}"
+            )
             return f"{output} · Turbo {rate}/s" if mode in (1, 2) and rate else output
+
+        def caption(key):
+            target, _, _ = profile.binding(key)
+            return None if target == 255 else ControllerDiagram.output_caption(target)
 
         def select(key):
             source_menu.set_selected(button_indices[key])
@@ -829,13 +933,13 @@ class Station(Gtk.ApplicationWindow):
                 self.status.set_label("Draft changes are ready to save." if self.dirty else "No unsaved changes.")
             self.mapping_source = source
             views.set_visible_child(rear if source in rear.hotspots else front)
-            front.highlight(source, describe)
-            rear.highlight(source, describe)
+            front.highlight(source, describe, caption)
+            rear.highlight(source, describe, caption)
             child = assignment.get_first_child()
             while child:
                 assignment.remove(child)
                 child = assignment.get_first_child()
-            target, mode, rate = self.profile.binding(source)
+            target, mode, rate = profile.binding(source)
             if target == 32:
                 assignment.append(row("Macro assigned", button("Open Macros", lambda _: self.pages.set_visible_child_name("Macros"))))
                 self.update_controls()
@@ -868,13 +972,13 @@ class Station(Gtk.ApplicationWindow):
 
             def apply():
                 rate_controls.set_sensitive(mode_value() in (1, 2))
-                self.profile.set_binding(source, target_value(), mode_value(), frequency.get_value_as_int())
-                saved_target, _, _ = self.profile.binding(source)
+                profile.set_binding(source, target_value(), mode_value(), frequency.get_value_as_int())
+                saved_target, _, _ = profile.binding(source)
                 if saved_target != target_value():
                     with output.handler_block(output_handler):
                         output.set_selected(list(choices).index(saved_target))
-                front.highlight(source, describe)
-                rear.highlight(source, describe)
+                front.highlight(source, describe, caption)
+                rear.highlight(source, describe, caption)
 
             output_handler, *_ = self.bind_editor([output, turbo, frequency], "binding", apply, feedback)
             self.update_controls()
@@ -1433,7 +1537,17 @@ class Station(Gtk.ApplicationWindow):
         page.append(row(self.polling_rate_label(), refresh))
         if device not in self.settings:
             return
-        standby, polling = self.settings[device]
+        settings = self.settings[device]
+        standby, polling = settings.standby_minutes, settings.report_rate
+        quick_switch = Gtk.Switch(active=settings.quick_switch is True, valign=Gtk.Align.CENTER)
+        quick_switch.set_sensitive(settings.quick_switch is not None and not self.stream_running)
+        quick_switch.connect("state-set", lambda _, enabled: self.write_quick_switch(device, enabled))
+        page.append(row("Fast Swap Config", quick_switch))
+        page.append(label(
+            "Use Fn + A, B, X, or Y to activate onboard slots 1, 2, 3, or 4. Works with the app closed."
+            if settings.quick_switch is not None else
+            "The controller didn’t report the shortcut setting.", "muted"
+        ))
         choices = {value: f"{value} min" for value in STANDBY_MINUTES}
         if standby not in choices:
             choices[standby] = f"Current value ({standby})"
@@ -1457,7 +1571,7 @@ class Station(Gtk.ApplicationWindow):
         device = self.device
         if device not in self.settings:
             return "Polling rate · —"
-        _, rate = self.settings[device]
+        rate = self.settings[device].report_rate
         return f"Polling rate · {rate} Hz" if rate is not None else "Polling rate · Unknown"
 
     def read_settings(self, device):
@@ -1465,35 +1579,52 @@ class Station(Gtk.ApplicationWindow):
             return
 
         def done(result):
-            identity, settings = result
+            identity, (settings, slot) = result
             self.identities[device] = identity
             self.settings[device] = settings
+            self.active, self.active_device = slot, device
             self.status.set_label("Controller settings read.")
 
         self.task("Reading device settings…", lambda: self.on_controller(
-            device, lambda c: (c.sleep_minutes(), c.report_rate_setting())
+            device, lambda c: (c.hardware_settings(), c.active_slot())
         ), done)
 
+    def write_quick_switch(self, device, enabled):
+        settings = self.settings[device]
+        if settings.quick_switch is None or settings.quick_switch == enabled:
+            return True
+        self.task(
+            "Updating the controller’s profile shortcut…",
+            lambda: change_quick_switch(device, enabled),
+            lambda candidate: self.setting_changed(
+                device, candidate, replace(settings, quick_switch=enabled),
+                f"Fast Swap Config verified · {'On' if enabled else 'Off'}."
+            ),
+        )
+        return True
+
     def write_sleep(self, device, minutes):
-        if minutes == self.settings[device][0]:
+        settings = self.settings[device]
+        if minutes == settings.standby_minutes:
             return
         self.task(
             "Setting standby and checking the controller…",
             lambda: change_standby(device, minutes),
-            lambda candidate: self.setting_changed(device, candidate, (minutes, self.settings[device][1]),
+            lambda candidate: self.setting_changed(device, candidate, replace(settings, standby_minutes=minutes),
                                                    f"Standby verified · {minutes} min.")
         )
 
     def write_rate(self, device, hertz):
-        standby, previous = self.settings[device]
-        if hertz is None or hertz == previous:
+        settings = self.settings[device]
+        if hertz is None or hertz == settings.report_rate:
             return
         self.settings.pop(device)
         self.report_rate_result.pop(device, None)
 
         def done(candidate):
             self.report_rate_result.pop(candidate, None)
-            self.setting_changed(device, candidate, (standby, hertz), f"Polling rate verified · {hertz} Hz.")
+            self.setting_changed(device, candidate, replace(settings, report_rate=hertz),
+                                 f"Polling rate verified · {hertz} Hz.")
 
         self.task(
             "Changing polling rate and waiting for the receiver…",

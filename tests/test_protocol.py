@@ -4,8 +4,10 @@ from contextlib import nullcontext
 from unittest import TestCase
 from unittest.mock import patch
 
-from direwolf.profile import sample_profile
-from direwolf.protocol import Controller, Identity, frame, save_onboard
+from direwolf.profile import Profile, sample_profile
+from direwolf.protocol import (
+    Controller, HardwareSettings, Identity, IncompleteProfile, change_quick_switch, frame, save_onboard,
+)
 from direwolf.usb import Device, DeviceError, Disconnected
 
 
@@ -14,13 +16,18 @@ class FakeUSB:
 
     def __init__(self):
         self.queue = deque()
-        self.slots = [bytes(sample_profile().data) for _ in range(4)]
+        self.slots = []
+        for index in range(4):
+            profile = sample_profile()
+            profile.title = f"Slot {index + 1}"
+            self.slots.append(bytes(profile.data))
         self.active = 0
         self.memory = bytearray(self.slots[0])
         self.query = 0
         self.start = 0
         self.pending = False
         self.commit_ack = True
+        self.quick_switch = 0
         self.history = []
 
     def reply(self, command, data):
@@ -56,7 +63,8 @@ class FakeUSB:
             self.pending = True
             self.reply(command, bytes((relative + 1,)) + data[:10])
         elif command == 0x50 and data[0] == 2:
-            self.reply(command, b"\x02" + self.memory[225:227] + data[1:2])
+            assert data[1] == self.active
+            self.reply(command, b"\x02" + self.memory[225:227] + b"\x00")
         elif command == 0x50 and data[0] == 3:
             assert self.pending
             self.memory[225:227] = data[1:3]
@@ -67,6 +75,10 @@ class FakeUSB:
             self.active = data[1]
             self.memory = bytearray(self.slots[self.active])
             self.reply(command, b"\x05\x01")
+        elif command == 0x50 and data[0] == 7:
+            self.reply(command, bytes((7, 0, 0, 0, 15, self.quick_switch, 1)))
+        elif command == 0xA2:
+            self.quick_switch = data[0]
         else:
             raise AssertionError(f"Unexpected command {command:#x}")
 
@@ -81,27 +93,71 @@ class ProtocolTests(TestCase):
         self.controller = Controller(self.usb)
 
     def test_configuration_is_reassembled_and_original_slot_restored(self):
-        self.assertEqual(self.controller.inspect_profile(2), self.usb.slots[2])
+        self.assertEqual([self.controller.inspect_profile(slot) for slot in range(4)], self.usb.slots)
         self.assertEqual(self.usb.active, 0)
         self.assertGreaterEqual(self.usb.query, 2)
 
+    def test_configuration_read_waits_for_slow_receiver_parcels(self):
+        read = self.usb.read
+        now = 0.0
+
+        def slow_read(timeout):
+            nonlocal now
+            packet = read(timeout)
+            now += 0.03 if packet[15:16] == b"\x22" else 0.001
+            return packet
+
+        with patch.object(self.usb, "read", side_effect=slow_read), patch(
+            "direwolf.protocol.monotonic", side_effect=lambda: now
+        ):
+            self.assertEqual(self.controller.inspect_profile(2), self.usb.slots[2])
+        self.assertEqual(self.usb.active, 0)
+
     def test_save_commits_acked_parcels_without_intervening_read(self):
         before = self.usb.slots[2]
-        modified = sample_profile()
+        other_slots = self.usb.slots[:2] + self.usb.slots[3:]
+        modified = Profile(before)
         modified.title = "Racing"
         modified.set_binding(18, 5, 0, 0)
         backup = []
         saved = self.controller.save_profile(2, before, bytes(modified.data), backup.append)
         self.assertEqual(backup, [before])
         self.assertEqual(saved, self.usb.slots[2])
+        self.assertEqual(self.usb.slots[:2] + self.usb.slots[3:], other_slots)
         self.assertEqual(saved[:225] + saved[227:], modified.data[:225] + modified.data[227:])
         self.assertEqual(self.usb.active, 0)
+
+    def test_quick_switch_toggles_without_changing_the_slots(self):
+        device = Device("1-2", 1, 12, "Flydigi Direwolf 4")
+        before = self.usb.slots.copy()
+        with patch("direwolf.protocol.USB", side_effect=lambda _: nullcontext(self.usb)):
+            with patch("direwolf.protocol.discover", return_value=[device]):
+                for enabled in (True, False):
+                    self.assertEqual(change_quick_switch(device, enabled), device)
+                    self.assertEqual(self.controller.hardware_settings(), HardwareSettings(15, 1000, enabled))
+        self.assertEqual(self.usb.history.count(0xA2), 2)
+        self.assertEqual(self.usb.active, 0)
+        self.assertEqual(self.usb.slots, before)
 
     def test_stale_editor_refuses_writing(self):
         stale = bytearray(self.usb.slots[1])
         stale[13] = 4
         with self.assertRaisesRegex(DeviceError, "onboard profile changed"):
             self.controller.save_profile(1, bytes(stale), bytes(stale), lambda _: self.fail())
+        self.assertNotIn(0x23, self.usb.history)
+        self.assertEqual(self.usb.active, 0)
+
+    def test_incomplete_pre_save_read_restores_active_slot_without_writing(self):
+        read = self.usb.read
+
+        def drop_parcels(timeout):
+            packet = read(timeout)
+            return b"" if packet[15:16] == b"\x22" else packet
+
+        before = self.usb.slots[2]
+        with patch.object(self.usb, "read", side_effect=drop_parcels):
+            with self.assertRaisesRegex(IncompleteProfile, "Slot 3 returned"):
+                self.controller.save_profile(2, before, before, lambda _: self.fail())
         self.assertNotIn(0x23, self.usb.history)
         self.assertEqual(self.usb.active, 0)
 

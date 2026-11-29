@@ -2,15 +2,29 @@
 """Atomic profile exports and local backups."""
 
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import uuid4
 
+BACKUP_NAME = re.compile(r"\d{8}T\d{6}Z-slot[1-4]-[0-9a-f]{8}\.bin")
+
 
 def backup_directory():
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     return state / "direwolf-station" / "backups"
+
+
+def backup_files():
+    try:
+        return sorted(
+            (path for path in backup_directory().iterdir()
+             if BACKUP_NAME.fullmatch(path.name) and not path.is_symlink() and path.is_file()),
+            reverse=True,
+        )
+    except FileNotFoundError:
+        return []
 
 
 def write_profile(path, data):

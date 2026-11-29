@@ -130,6 +130,8 @@ class ControllerDiagram(Gtk.Overlay):
 
     INPUT_NAMES = {0: "D-pad Up", 1: "D-pad Right", 2: "D-pad Down", 3: "D-pad Left",
                    14: "L3", 15: "R3", "home": "Home"}
+    OUTPUT_CAPTIONS = {key: position[0] for key, position in (FRONT | REAR).items() if key < 16}
+    OUTPUT_CAPTIONS.update({32: "Mac", 254: "K/M"})
 
     def __init__(self, rear, select=None, height=315):
         super().__init__()
@@ -172,11 +174,25 @@ class ControllerDiagram(Gtk.Overlay):
             button.set_size_request(button_width, button_height)
             self.fixed.move(button, left + x*scale - button_width/2, top + y*scale - button_height/2)
 
-    def highlight(self, source, describe):
+    @staticmethod
+    def output_caption(target):
+        return ControllerDiagram.OUTPUT_CAPTIONS.get(target, str(target))
+
+    def highlight(self, source, describe, caption):
         for key, button in self.hotspots.items():
             if key not in BUTTONS:
                 continue
-            button.set_tooltip_text(f"{BUTTONS[key]} · {describe(key)}")
+            mapped = caption(key)
+            text = self.positions[key][0] if mapped is None else mapped
+            if button.get_label() != text:
+                button.set_label(text)
+            if mapped is not None and len(text) > 2:
+                button.add_css_class("compact-label")
+            else:
+                button.remove_css_class("compact-label")
+            description = f"{BUTTONS[key]} · {describe(key)}"
+            button.set_tooltip_text(description)
+            button.update_property([Gtk.AccessibleProperty.LABEL], [description])
             if key == source:
                 button.add_css_class("selected")
             else:

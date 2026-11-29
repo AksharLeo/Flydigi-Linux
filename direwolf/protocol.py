@@ -21,6 +21,7 @@ SLOTS = range(4)
 REPORT_RATES = {1: 1000, 2: 500}
 STANDBY_MINUTES = (1, 5, 10, 15, 30, 60, 120, 180)
 MAX_PARCELS = 128
+PROFILE_READ_SECONDS = 4.5
 
 
 def frame(command, payload=b""):
@@ -28,6 +29,13 @@ def frame(command, payload=b""):
         raise ValueError("XInput command payload exceeds 12 bytes.")
     body = (bytes((0xA5, command)) + payload).ljust(14, b"\0")
     return body + bytes((sum(body) & 255,))
+
+
+@dataclass(frozen=True)
+class HardwareSettings:
+    standby_minutes: int
+    report_rate: int | None
+    quick_switch: bool | None
 
 
 @dataclass(frozen=True)
@@ -178,7 +186,8 @@ class Controller:
                 # status query to keep firmware from suppressing the request.
                 self.active_slot()
             self._send(0x21, slot)
-            for command, data in self._responses(1.6):
+            # The receiver can deliver parcels only once every ~30 ms.
+            for command, data in self._responses(PROFILE_READ_SECONDS):
                 if command != 0x22 or len(data) < 11:
                     continue
                 index = data[0]
@@ -194,8 +203,12 @@ class Controller:
                         declared = known.get(parcel[:2]) or (
                             parcel[2] if 1 <= parcel[2] <= MAX_PARCELS else declared
                         )
-                if declared is not None and set(parcels) == set(range(declared)):
-                    return b"".join(parcels[i] for i in range(declared))
+                # Keep receiving through this attempt's final parcel. A retry
+                # can fill a gap early while the remaining replies are in flight.
+                if declared is not None and index == declared - 1:
+                    break
+            if declared is not None and set(parcels) == set(range(declared)):
+                return b"".join(parcels[i] for i in range(declared))
         raise IncompleteProfile(
             f"Slot {slot + 1} returned {len(parcels)} of {declared or 'an unknown number of'} profile parcels."
         )
@@ -242,7 +255,10 @@ class Controller:
             progress("Backing up the original profile…")
             backup_path = backup(live)
             self._send(0x50, 2, slot)
-            previous = self._expect((0x50,), lambda data: len(data) >= 4 and data[0] == 2 and data[3] == slot)
+            # The reply carries the revision but no slot number.
+            previous = self._expect((0x50,), lambda data: len(data) >= 3 and data[0] == 2)
+            if previous[1:3] != live[225:227]:
+                raise DeviceError("The onboard profile revision changed. Export your edits, then reload the slot.")
             version = (int.from_bytes(previous[1:3], "little") + 1) & 0xFFFF
             progress("Writing changed settings…")
             self._write_parcels(slot, before, after)
@@ -257,7 +273,7 @@ class Controller:
             sleep(1)
             progress("Reloading the slot to verify the save…")
             saved = self.reload_profile(slot, original)
-        except (Disconnected, ReplyTimeout, IncompleteProfile) as error:
+        except Disconnected as error:
             raise InterruptedSave(original, revision, backup_path, error) from error
         except (DeviceError, OSError) as error:
             if revision is not None:
@@ -273,13 +289,18 @@ class Controller:
             raise
         return verify_saved(before, after, revision, saved, backup_path)
 
-    def _hardware_settings(self):
+    def hardware_settings(self):
         self._require_identity()
         self._send(0x50, 7)
-        return self._expect((0x50,), lambda data: len(data) >= 7 and data[0] == 7)
+        data = self._expect((0x50,), lambda data: len(data) >= 7 and data[0] == 7)
+        quick_switch = bool(data[5]) if data[5] in (0, 1) else None
+        return HardwareSettings(data[4], REPORT_RATES.get(data[6]), quick_switch)
 
     def report_rate_setting(self):
-        return REPORT_RATES.get(self._hardware_settings()[6])
+        return self.hardware_settings().report_rate
+
+    def quick_switch_setting(self):
+        return self.hardware_settings().quick_switch
 
     def sleep_minutes(self):
         self._require_identity()
@@ -287,7 +308,7 @@ class Controller:
         try:
             return self._expect((0x30,), lambda data: len(data) >= 2 and data[0] == 4, seconds=0.4)[1]
         except ReplyTimeout:
-            return self._hardware_settings()[4]
+            return self.hardware_settings().standby_minutes
 
     def report_rate(self, duration=3.0):
         self._require_identity()
@@ -371,6 +392,10 @@ def change_standby(device, minutes):
     if minutes not in STANDBY_MINUTES:
         raise ValueError("Choose a supported standby interval.")
     return change_hardware_setting(device, Controller.sleep_minutes, minutes, (0x30, 5, minutes))
+
+
+def change_quick_switch(device, enabled):
+    return change_hardware_setting(device, Controller.quick_switch_setting, enabled, (0xA2, int(enabled)))
 
 
 def change_hardware_setting(device, read_setting, expected, command):
