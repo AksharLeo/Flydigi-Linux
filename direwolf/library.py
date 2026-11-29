@@ -1,0 +1,37 @@
+"""Atomic profile exports and local backups."""
+
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from uuid import uuid4
+
+
+def backup_directory():
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    return state / "direwolf-station" / "backups"
+
+
+def write_profile(path, data):
+    with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        try:
+            temporary.write(data)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+            os.replace(temporary.name, path)
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            Path(temporary.name).unlink(missing_ok=True)
+    return path
+
+
+def save_backup(slot, data):
+    folder = backup_directory()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    path = folder / f"{stamp}-slot{slot + 1}-{uuid4().hex[:8]}.bin"
+    return write_profile(path, data)

@@ -1,0 +1,86 @@
+# Flydigi Config for Linux
+
+A native GTK 4 app for configuring and testing Flydigi controllers on Linux. The **Direwolf 4** is the first supported controller. Other models need their own hardware validation and, in some cases, a different USB protocol.
+
+**AI-made project.** OpenAI Codex wrote most of the implementation and documentation under human direction, with hardware testing on a real Direwolf 4. This is an independent project. See [Credits](CREDITS.md) for the research, tools, and references behind it.
+
+## Compatibility
+
+| Controller | Connection | Verification |
+| --- | --- | --- |
+| Direwolf 4, model 132, firmware 7.2.3.9 | 2.4 GHz receiver in XInput mode | Profiles, firmware and battery identification, live input, rear paddle detection, polling rate, and gyro mouse tested |
+| Direwolf 4, model 132, firmware 7.2.3.9 | USB cable in XInput mode | Controller identity, wired charging status, and profile access verified. Receiver tests cover more features |
+
+Other Flydigi models and Bluetooth configuration are pending. The offline demo works without a controller.
+
+## Run
+
+Install your distribution's Python 3, GTK 4, PyGObject, Pycairo with its PyGObject Cairo bindings, and libusb 1.0 runtime. Use the system Python if PyGObject came from your distribution. The profile and device CLI commands need Python and libusb. Vibration tests, paddle detection, and gyro mouse need the distribution's Python evdev package. Paddle detection and gyro mouse also need desktop-user access to `/dev/uinput`.
+
+From this directory:
+
+```sh
+/usr/bin/python3 -m flydigi_config demo
+/usr/bin/python3 -m flydigi_config
+```
+
+If the controller appears but its USB node is inaccessible, install the rule once and reconnect the receiver or USB cable.
+
+```sh
+sudo install -m 644 udev/70-direwolf-station.rules /etc/udev/rules.d/70-direwolf-station.rules
+sudo udevadm control --reload-rules
+```
+
+The app runs as the desktop user. Loading and saving profiles briefly claim the controller's USB interface, which can interrupt an active game. The normal Linux input path uses `xpad`. Paddle detection and gyro mouse temporarily replace that gamepad with a virtual one.
+
+## Profiles and diagnostics
+
+Select a slot from the overview or use **Load selected slot**. Edits become a draft as you change the controls. Click **Save to controller** or press **Ctrl+S** to save the loaded slot. The save bar names the target slot and reports progress through backup, transfer, and readback. Loading another slot or closing the app offers to save or discard the draft.
+
+A save compares the onboard bytes against the loaded copy, backs up the original, and verifies the new revision and contents after reloading the slot. If the receiver disconnects during the save, the app reopens the same controller and checks the result before reporting success. **Make slot active** controls which profile the pad uses. Temporary reads and saves restore the previously active slot. Backups are under `${XDG_STATE_HOME:-~/.local/state}/direwolf-station/backups/`. Use **Restore from backup** in the header menu to load a backup into the draft, then save it to the selected slot.
+
+**Restore defaults** stages the loaded slot's settings from the official Space Station factory preset and keeps its name. Click **Save to controller** to apply it with the normal backup and verification. **Revert draft** returns to the last saved version. Defaults are available for the FP4 variants covered by the Space Station 4.2.0.9 presets (132, 146, 147, 148).
+
+| Area | Implemented | Verification |
+| --- | --- | --- |
+| USB device identity | Model, firmware, estimated battery percentage and charging state, USB or receiver connection | Verified over cable and receiver |
+| PC profiles | Four slots, activate, edit name, export/import raw v3.1 profile, automatic backup and verified save | Four slots read, reversible name edit exercised on hardware |
+| Buttons | Gamepad remap and adjustable Turbo from 1 to 30 presses per second | All 18 hotspots exercised in GTK. All 30 rate settings acknowledged in device RAM |
+| Sticks | Draggable response graphs, inner/outer dead zones, presets, rectangular/circular output | Both profile curve representations update together. Physical response needs guided testing |
+| Triggers | Dead zone and full-output percentages, with an optional draggable response curve | Graph changes tested in GTK. Physical response needs guided testing |
+| Gyro | Onboard stick mapping and XInput gyro-to-mouse, activation, sensitivity and draggable response curve | Mouse movement and simultaneous virtual Xbox-style gamepad verified on receiver at the 1000 Hz setting |
+| Macros | Timed button/stick sequences, play once/hold/toggle and repeat delay | v3.1 codec exercised in tests. Direwolf 4 playback needs guided testing |
+| Vibration | Left/right grip strength, short tests, and independent continuous tests | Linux force feedback; motor response needs guided testing |
+| Device | Standby timer and 500/1000 Hz polling rate | Both changed, read back and restored on the connected controller |
+| Input test | Live stick plots, trigger meters, pressed-button indicators, and sampled USB report rate | Evdev axes opened. USB sample measured approximately 961 reports/s over the receiver |
+
+Windows feature parity is incomplete. Outstanding work includes keyboard and mouse button remapping, macro recording from live inputs, guided stick/trigger/gyro calibration, raw motion telemetry, additional report-rate options and global stick settings, vendor sharing, firmware update, and validating other connection modes.
+
+## Gyro mouse while playing
+
+Leave the controller in XInput. Load the active slot, choose **Gyro → Mouse**, set its activation and sensitivity, and save. In **Gyro**, click **Start gyro mouse** before starting the game. Your configured activation button controls mouse aiming. The controller stays in XInput while Linux exposes an Xbox-style gamepad and a separate relative mouse. The app shows incoming reports and mouse updates per second. Stop gyro mouse before editing a profile or changing the polling rate.
+
+The current receiver was tested at its 1000 Hz setting. The mapper uses elapsed time to keep motion gain consistent across polling rates. Games need to accept simultaneous mouse and gamepad input. Closing the app or stopping gyro mouse releases the virtual devices and returns the controller to `xpad`.
+
+Run just the mouse and gamepad bridge from a terminal with `/usr/bin/python3 -m flydigi_config gyro-mouse`. Use **Ctrl+C** to stop it.
+
+On the **Buttons** page, hover over a hotspot on the Direwolf 4 drawing to see its assignment, then click to edit it. The rear view contains M1, M2, and the trigger hotspots. The dropdown also supports keyboard selection. The artwork follows the Appearance page of [Flydigi's Direwolf 4 manual](https://shops.flydigi.com/pages/flydigi-user-manual).
+
+On **Sticks** and **Gyro**, drag the graph points to adjust the response. **Triggers** puts the dead zone and full-output point first. The dead zone sets how far you pull before output begins. The full-output point sets where the game starts receiving 100% trigger pressure. Open **Advanced response curve** to adjust the response between those limits. A straight line gives proportional output.
+
+**Input test** starts monitoring when you open it and shows live presses, stick positions, and trigger travel. **Input test** and **Buttons** automatically detect M1/M2 on their own. The regular Linux driver reports the paddles' mapped outputs, so individual detection briefly reconnects the controller as a virtual XInput gamepad and needs desktop-user access to `/dev/uinput`. Use **Stop M1/M2 detection** to return to the regular driver and keep monitoring mapped inputs. Detection also stops when you leave both pages. Gyro mouse detects the paddles too, and Input test displays the measured USB rate in either session. The sidebar battery readout updates when a profile is loaded or the battery refresh button is pressed. Its percentage is an estimate from the controller's six reported levels (0–5). Charging is reported separately.
+
+The configured polling rate is read when the controller is selected or refreshed. It appears in the sidebar, **Device**, and **Input test**, where the measured reports per second are shown separately. Change the configured rate in **Device** with **Set polling rate**. Open **Vibration** inside **Input test** to edit the loaded slot's vibration settings or run short and continuous tests without reconnecting the gamepad. Switch either motor on individually or use **Both motors**. The continuous test uses the draft strengths, defaults to 50% per motor when no slot is loaded, and stops when you leave the page.
+
+## Command line and tests
+
+```sh
+/usr/bin/python3 -m flydigi_config list
+/usr/bin/python3 -m flydigi_config probe
+/usr/bin/python3 -m flydigi_config dump 1 slot1.bin
+/usr/bin/python3 -m unittest discover -s tests -v
+```
+
+The original `python3 -m direwolf` command remains available. Existing backups and USB rules keep their original paths.
+
+See [Contributing](CONTRIBUTING.md) for the code layout and model testing, and [research and hardware notes](RESEARCH.md) for protocol details.
