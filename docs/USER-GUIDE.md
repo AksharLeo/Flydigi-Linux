@@ -20,7 +20,18 @@ chmod +x Flydigi-Linux-*-x86_64.AppImage
 ./Flydigi-Linux-*-x86_64.AppImage
 ```
 
-Use `demo` as an argument to try the app without a controller. If your system has no FUSE support, run the AppImage with `--appimage-extract-and-run` or use the portable archive. If either portable format reports a USB permissions error, download the rule supplied in the release and use `./70-direwolf-station.rules` as the source path in the USB setup command below.
+Use `demo` as an argument to try the app without a controller. If your system has no FUSE support, run the AppImage with `--appimage-extract-and-run` or use the portable archive.
+
+### USB permissions for portable builds
+
+If the AppImage or portable build reports a USB permissions error, open a terminal in the folder containing the downloaded rule. [Download 70-direwolf-station.rules](https://github.com/AksharLeo/Flydigi-Linux/releases/latest/download/70-direwolf-station.rules)
+
+```sh
+sudo install -m 644 ./70-direwolf-station.rules /etc/udev/rules.d/70-direwolf-station.rules
+sudo udevadm control --reload-rules
+```
+
+Reconnect the controller or receiver after reloading the rules.
 
 ## Run from source
 

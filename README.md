@@ -15,7 +15,9 @@ Download a package from the [latest release](https://github.com/AksharLeo/Flydig
 | AppImage | `chmod +x Flydigi-Linux-*.AppImage`, then run `./Flydigi-Linux-*.AppImage`. |
 | Portable archive | Extract it, open the extracted folder, and run `./AppRun`. |
 
-Reconnect the controller after installation. With a native package, run `flydigi-linux demo` to try the app without hardware.
+Native packages install the udev rules. Reconnect the controller after installation. If the AppImage or portable build reports a USB permissions error, install the rule included with the release. [USB permissions setup](docs/USER-GUIDE.md#usb-permissions-for-portable-builds)
+
+With a native package, run `flydigi-linux demo` to try the app without hardware.
 
 Use **Manage backups** to pin profiles you want to keep. Each slot keeps its five newest unpinned backups. [User guide](docs/USER-GUIDE.md) · [Build and test instructions](CONTRIBUTING.md)
 

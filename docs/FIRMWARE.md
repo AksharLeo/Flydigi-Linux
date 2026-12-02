@@ -6,7 +6,7 @@
 
 - Use a USB data cable connected directly to the computer. Flydigi-Linux only installs controller firmware over wired USB in XInput mode. Disconnect the 2.4 GHz receiver to avoid selecting it by mistake.
 - Charge the controller to at least 40% as reported by Flydigi-Linux. Keep the computer on stable power and prevent it from sleeping during the update.
-- Save any open profile edits and stop gyro mouse. Install the [current udev rules](USER-GUIDE.md#run-from-source) if USB access is unavailable.
+- Save any open profile edits and stop gyro mouse. Update the USB permissions rule if the AppImage or portable build cannot access the controller. [USB permissions setup](USER-GUIDE.md#usb-permissions-for-portable-builds)
 - Keep the USB cable connected, leave the controller powered, and keep Flydigi-Linux open until it verifies the firmware after the controller reboots. [Flydigi update guidance](https://flydigiglobal.helplook.com/docs/Updates-Maintenance)
 
 ## Check and install
