@@ -80,7 +80,7 @@ PAGE_DESCRIPTIONS = {
     "Gyro": "Use controller motion to aim with the mouse or move a stick. Set the activation button and sensitivity here.",
     "Vibration": "Set the strength of each grip motor and test the motors individually.",
     "Macros": "Build timed sequences of button presses and stick movements, then assign them to a controller button.",
-    "Device": "Set profile shortcuts, USB polling, standby, and controller-wide joystick options.",
+    "Device": "These settings apply to all four onboard profiles. Changes take effect when applied here.",
     "Input test": "Watch button presses, stick position and trigger travel. Check the USB report rate or test the grip motors.",
 }
 
@@ -1534,22 +1534,15 @@ class Station(Gtk.ApplicationWindow):
             return
         refresh = button("Refresh settings", lambda _: self.read_settings(device))
         refresh.set_sensitive(not self.stream_running)
-        page.append(row(self.polling_rate_label(), refresh))
+        page.append(row("Controller-wide settings", refresh))
+        connection = box(True, 8, "panel")
+        connection.append(label("Connection", "section"))
+        connection.append(label(self.polling_rate_label(), "muted"))
+        page.append(connection)
         if device not in self.settings:
             return
         settings = self.settings[device]
         standby, polling = settings.standby_minutes, settings.report_rate
-        self.device_toggle(page, device, "quick_switch", "Fast Swap Config",
-                           "Use Fn + A, B, X, or Y to activate onboard slots 1, 2, 3, or 4. Works with the app closed.")
-        self.device_toggle(page, device, "turbo_function", "Turbo Function",
-                           "Enable the controller’s physical Turbo button shortcuts. Set per-button turbo in Buttons.")
-        choices = {value: f"{value} min" for value in STANDBY_MINUTES}
-        if standby not in choices:
-            choices[standby] = f"Current value ({standby})"
-        widget, selected = choice(choices, standby)
-        page.append(row("Standby after", widget, button("Set", lambda _: self.write_sleep(device, selected()))))
-        self.device_toggle(page, device, "dock_smart_sleep", "Dock Smart Sleep",
-                           "Put the controller to sleep when you place it on a compatible charging dock.")
         rates = {value: f"{value} Hz" for value in sorted(REPORT_RATES.values())}
         if polling not in rates:
             rates[polling] = "Unknown"
@@ -1561,11 +1554,30 @@ class Station(Gtk.ApplicationWindow):
 
         rate_widget.connect("notify::selected", update_rate_action)
         update_rate_action()
-        page.append(row("New polling rate", rate_widget, set_rate))
-        page.append(label("Changing the polling rate briefly restarts the USB receiver.", "muted"))
+        connection.append(row("New polling rate", rate_widget, set_rate))
+        connection.append(label("Changing the polling rate briefly restarts the USB receiver.", "muted"))
+
+        power = box(True, 8, "panel")
+        power.append(label("Power", "section"))
+        choices = {value: f"{value} min" for value in STANDBY_MINUTES}
+        if standby not in choices:
+            choices[standby] = f"Current value ({standby})"
+        widget, selected = choice(choices, standby)
+        power.append(row("Standby after", widget, button("Set", lambda _: self.write_sleep(device, selected()))))
+        self.device_toggle(power, device, "dock_smart_sleep", "Dock Smart Sleep",
+                           "Put the controller to sleep when you place it on a compatible charging dock.")
+        page.append(power)
+
+        shortcuts = box(True, 8, "panel")
+        shortcuts.append(label("Shortcuts", "section"))
+        self.device_toggle(shortcuts, device, "quick_switch", "Fast Swap Config",
+                           "Use Fn + A, B, X, or Y to activate onboard slots 1, 2, 3, or 4. Works with the app closed.")
+        self.device_toggle(shortcuts, device, "turbo_function", "Turbo Function",
+                           "Enable the controller’s physical Turbo button shortcuts. Set per-button turbo in Buttons.")
+        page.append(shortcuts)
+
         sticks = box(True, 8, "panel")
-        sticks.append(label("Joystick global settings", "section"))
-        sticks.append(label("These settings apply to every onboard profile.", "muted"))
+        sticks.append(label("Joystick processing", "section"))
         self.device_toggle(sticks, device, "rebounce", "Rebounce algorithm",
                            "Reduce unwanted input in the opposite direction when a stick snaps back to center.")
         self.device_toggle(sticks, device, "joystick_debounce", "Joystick debounce",
