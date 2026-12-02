@@ -28,7 +28,7 @@ Priority: optional
 Architecture: all
 Maintainer: Flydigi-Linux maintainers <AksharLeo@users.noreply.github.com>
 Installed-Size: {installed_size}
-Depends: python3 (>= 3.11), python3-gi, python3-gi-cairo, python3-cairo, python3-evdev, gir1.2-gtk-4.0 (>= 4.8), libusb-1.0-0, udev
+Depends: python3 (>= 3.11), python3-gi, python3-gi-cairo, python3-cairo, python3-evdev, gir1.2-gtk-4.0 (>= 4.8), libusb-1.0-0, udev, ca-certificates
 Conflicts: flydigi-config
 Replaces: flydigi-config
 Homepage: https://github.com/AksharLeo/Flydigi-Linux

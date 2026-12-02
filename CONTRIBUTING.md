@@ -9,6 +9,18 @@ Run these from the repository root with the system Python.
 
 The demo lets you exercise profile editing without opening USB hardware. Unit tests cover profile encoding, protocol transactions, and motion decoding.
 
+## Firmware CLI
+
+The desktop workflow and hardware precautions are in the [firmware guide](docs/FIRMWARE.md). From the repository root, these commands exercise the firmware feature directly.
+
+```sh
+/usr/bin/python3 -m flydigi_linux firmware check
+/usr/bin/python3 -m flydigi_linux firmware install --yes
+/usr/bin/python3 -m flydigi_linux firmware recover --port 1-2
+```
+
+Replace `1-2` with the port recorded for pending recovery. With a native package, use `flydigi-linux` as the launcher.
+
 ## Build a release
 
 On x86_64 Linux with Docker, curl, tar, and sha256sum, run the build script from the repository root. It stages the portable runtime in Debian 12, uses a checksum-verified AppImage tool, and builds the native Debian and Fedora-style RPM packages. The artifacts go in `dist/`.

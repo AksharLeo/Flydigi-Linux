@@ -14,6 +14,7 @@ Requires: gobject-introspection
 Requires: gtk4 >= 4.8
 Requires: libusb1
 Requires: systemd-udev
+Requires: ca-certificates
 Obsoletes: flydigi-config < %{version}-%{release}
 
 %description
@@ -39,6 +40,9 @@ fi
 %license %{_licensedir}/%{name}/LICENSE
 %doc %{_docdir}/%{name}/README.md
 %doc %{_docdir}/%{name}/CREDITS.md
+%doc %{_docdir}/%{name}/CONTRIBUTING.md
+%doc %{_docdir}/%{name}/RESEARCH.md
+%doc %{_docdir}/%{name}/docs/
 %{_bindir}/flydigi-linux
 %{_datadir}/flydigi-linux/
 %{_datadir}/applications/org.flydigiconfig.FlydigiConfig.desktop

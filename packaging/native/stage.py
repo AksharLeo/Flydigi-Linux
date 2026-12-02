@@ -23,7 +23,8 @@ def stage(source, root):
     desktop.parent.mkdir(parents=True, exist_ok=True)
     desktop.write_text((assets / "flydigi-linux.desktop").read_text().replace("Exec=AppRun", "Exec=flydigi-linux"))
     install(assets / "flydigi-linux.svg", share / "icons/hicolor/scalable/apps/flydigi-linux.svg")
-    for name in ("README.md", "CREDITS.md", "LICENSE"):
+    for name in ("README.md", "CREDITS.md", "CONTRIBUTING.md", "RESEARCH.md", "LICENSE",
+                 "docs/FIRMWARE.md", "docs/USER-GUIDE.md"):
         install(source / name, share / "doc/flydigi-linux" / name)
     rule = "70-direwolf-station.rules"
     install(source / "udev" / rule, root / "usr/lib/udev/rules.d" / rule)

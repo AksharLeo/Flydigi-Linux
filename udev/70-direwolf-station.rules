@@ -1,3 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The Direwolf 4 can share the Xbox 360 VID/PID with unrelated gamepads.
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="045e", ATTR{idProduct}=="028e", ATTR{manufacturer}=="Flydigi", ATTR{product}=="*Direwolf 4*", TAG+="uaccess"
+# The configuration and update reports are accessed through DInput hidraw nodes.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="04b4", ATTRS{idProduct}=="2412", ATTRS{manufacturer}=="Flydigi", ATTRS{product}=="*Direwolf 4*", TAG+="uaccess"

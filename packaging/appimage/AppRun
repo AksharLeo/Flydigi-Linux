@@ -17,6 +17,15 @@ export XDG_DATA_DIRS="$usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export GSK_RENDERER="${GSK_RENDERER:-cairo}"
 export GSETTINGS_BACKEND="${GSETTINGS_BACKEND:-memory}"
 
+if [ -z "${SSL_CERT_FILE:-}" ]; then
+    for bundle in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+        if [ -r "$bundle" ]; then
+            export SSL_CERT_FILE="$bundle"
+            break
+        fi
+    done
+fi
+
 cache=$(mktemp "${TMPDIR:-/tmp}/flydigi-icons.XXXXXXXX")
 trap 'rm -f -- "$cache"' EXIT
 escaped_root=$(printf '%s\n' "$root" | sed 's/[\\&|]/\\&/g')

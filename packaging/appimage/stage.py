@@ -48,7 +48,7 @@ def stage(source, appdir):
 
     for package in ("direwolf", "flydigi_linux", "udev"):
         copy(source / package, app / package)
-    for file in ("README.md", "CREDITS.md", "LICENSE"):
+    for file in ("README.md", "CREDITS.md", "CONTRIBUTING.md", "RESEARCH.md", "LICENSE", "docs"):
         copy(source / file, app / file)
 
     python = Path("/usr/bin/python3.11")

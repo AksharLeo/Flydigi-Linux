@@ -15,9 +15,13 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from flydigi_linux import APP_NAME
 
+from . import firmware
 from .gyro import run_xinput
 from .input import InputState, Joystick, VibrationPreview
-from .library import backup_directory, backup_files, save_backup, write_profile
+from .library import (
+    BACKUP_LIMIT, backup_directory, backup_files, backup_is_pinned, delete_backup,
+    save_backup, set_backup_pinned, write_profile,
+)
 from .mouse import native_mice
 from .profile import (
     Action, BUTTONS, FACTORY_PROFILE_MODELS, Macro, Profile, STICK_DIRECTIONS,
@@ -546,6 +550,10 @@ class Station(Gtk.ApplicationWindow):
         content = box(True, 12, "stage")
         window.set_child(content)
         content.append(label("Controller profile backups", "section"))
+        content.append(label(
+            f"Keep the newest {BACKUP_LIMIT} unpinned backups per slot. "
+            "Pin any backup you want to keep. Unpinning an older backup may remove it.", "muted"
+        ))
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
         entries = box(True, 6)
         scroll.set_child(entries)
@@ -557,16 +565,32 @@ class Station(Gtk.ApplicationWindow):
             while child := entries.get_first_child():
                 entries.remove(child)
             try:
-                paths = backup_files()
+                backups = [(path, backup_is_pinned(path)) for path in backup_files()]
             except OSError as error:
                 entries.append(label(f"Could not list backups. {error}", "error-text"))
                 return
-            if not paths:
+            if not backups:
                 entries.append(label("No profile backups yet.", "muted"))
-            for path in paths:
+            for path, pinned in backups:
+                action = "Unpin" if pinned else "Pin"
+                pin = button(action, lambda _, backup=path, keep=not pinned: change_pin(backup, keep))
+                pin.update_property([Gtk.AccessibleProperty.LABEL], [f"{action} backup {path.name}"])
                 delete = button("Delete…", lambda _, backup=path: confirm_delete(backup))
                 delete.update_property([Gtk.AccessibleProperty.LABEL], [f"Delete backup {path.name}"])
-                entries.append(row(path.name, delete))
+                entries.append(row(path.name, pin, delete))
+
+        def change_pin(path, pinned):
+            try:
+                kept = set_backup_pinned(path, pinned)
+            except FileNotFoundError:
+                status.set_label("This backup has already been removed.")
+            except (OSError, ValueError) as error:
+                status.set_label(f"Could not update the backup. {error}")
+            else:
+                status.set_label("Backup pinned." if pinned else
+                                 "Backup unpinned." if kept else
+                                 "Backup unpinned and removed to keep the newest backups.")
+            refresh()
 
         def confirm_delete(path):
             confirmation = Gtk.MessageDialog(
@@ -581,10 +605,10 @@ class Station(Gtk.ApplicationWindow):
                 if result != Gtk.ResponseType.ACCEPT:
                     return
                 try:
-                    path.unlink()
+                    delete_backup(path)
                 except FileNotFoundError:
                     status.set_label("This backup has already been removed.")
-                except OSError as error:
+                except (OSError, ValueError) as error:
                     status.set_label(f"Could not delete the backup. {error}")
                 else:
                     status.set_label(f"Deleted {path.name}.")
@@ -821,6 +845,8 @@ class Station(Gtk.ApplicationWindow):
         card.append(controller_icon)
         page.append(card)
 
+        self.append_firmware_controls(page)
+
         profiles = box(True, 10)
         profiles.append(row("Onboard profiles", self.active_slot_refresh()) if self.device else
                         label("Onboard profiles", "section"))
@@ -861,6 +887,84 @@ class Station(Gtk.ApplicationWindow):
             page.append(details)
         else:
             page.append(label("Load a slot to edit its button assignments, response curves, and macros.", "muted"))
+
+    def append_firmware_controls(self, page, *, show_version=False):
+        if self.demo:
+            return
+        if self.device:
+            identity = self.identities.get(self.device)
+            title = f"Controller firmware · {identity.firmware}" if show_version and identity else "Controller firmware"
+            page.append(row(title, button("Check for updates…", self.check_firmware)))
+        for port in firmware.pending_ports():
+            page.append(row(f"Firmware recovery · USB {port}", button(
+                "Recover USB mode", lambda _, port=port: self.recover_firmware(port)
+            )))
+
+    def check_firmware(self, *_):
+        device = self.device
+        if not device:
+            return
+
+        def work():
+            identity, _ = self.on_controller(device, lambda _: None)
+            return identity, firmware.check_update(identity)
+
+        def done(result):
+            identity, offer = result
+            self.identities[device] = identity
+            if not offer:
+                self.status.set_label(f"Flydigi offered no update for firmware {identity.firmware}.")
+                return
+            if not firmware.can_install(identity, offer):
+                self.status.set_label(f"Flydigi offers {offer.version}. Linux installation is unverified for this transition.")
+                return
+            firmware.validate_connection(identity)
+            if self.dirty or self.form_errors:
+                self.status.set_label("Save or revert your profile edits before updating firmware.")
+                return
+            notes = f"\n\n{offer.notes}" if offer.notes else ""
+            dialog = Gtk.MessageDialog(
+                transient_for=self, modal=True, text=f"Update firmware to {offer.version}?",
+                secondary_text=f"Installed version {identity.firmware}. All four profiles will be backed up.\n\n"
+                f"{firmware.INSTALL_WARNING}{notes}",
+            )
+            dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Install update", Gtk.ResponseType.ACCEPT)
+            dialog.set_default_response(Gtk.ResponseType.CANCEL)
+
+            def response(window, choice):
+                window.destroy()
+                if choice == Gtk.ResponseType.ACCEPT:
+                    self.run_firmware_operation(device.port, lambda: firmware.install(
+                        device, identity, offer, lambda message: GLib.idle_add(self.status.set_label, message)
+                    ))
+
+            dialog.connect("response", response)
+            dialog.present()
+
+        self.task("Checking Flydigi for controller firmware…", work, done)
+
+    def recover_firmware(self, port):
+        self.run_firmware_operation(port, lambda: firmware.recover(port))
+
+    def run_firmware_operation(self, port, operation):
+        def work():
+            try:
+                return operation(), None
+            except (DeviceError, OSError, ValueError) as error:
+                return None, str(error)
+
+        def done(result):
+            recovered, error = result
+            device, identity = recovered or (None, None)
+            if device:
+                self.identities[device] = identity
+            self.settings = {device: settings for device, settings in self.settings.items() if device.port != port}
+            self.report_rate_result.clear()
+            self.refresh(preferred=device, read_settings=False)
+            self.status.set_label(error or f"Controller responsive in XInput · firmware {identity.firmware}.")
+
+        self.task("Preparing firmware operation…", work, done)
 
     def open_tile(self, slot):
         self.slot_menu.set_selected(slot)
@@ -1529,6 +1633,7 @@ class Station(Gtk.ApplicationWindow):
 
     def device_page(self, page):
         device = self.device
+        self.append_firmware_controls(page, show_version=True)
         if not device:
             page.append(label("Connect a Direwolf 4 in USB XInput mode.", "muted"))
             return

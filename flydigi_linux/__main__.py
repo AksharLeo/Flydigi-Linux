@@ -10,6 +10,7 @@ from pathlib import Path
 
 from flydigi_linux import APP_NAME
 
+from direwolf.firmware import INSTALL_WARNING
 from direwolf.protocol import Controller
 from direwolf.usb import DeviceError, USB, discover
 
@@ -25,7 +26,11 @@ def main():
     dump.add_argument("slot", type=int, choices=range(1, 5))
     dump.add_argument("output", type=Path)
     gyro = commands.add_parser("gyro-mouse", help="run XInput gyro mouse and gamepad output")
-    for command in (probe, dump, gyro):
+    firmware = commands.add_parser("firmware", help="check, install, or recover controller firmware",
+                                   epilog=INSTALL_WARNING)
+    firmware.add_argument("action", choices=("check", "install", "recover"))
+    firmware.add_argument("--yes", action="store_true", help="confirm installation on the wired controller")
+    for command in (probe, dump, gyro, firmware):
         command.add_argument("--port", help="USB port from the list command")
     args = parser.parse_args()
     try:
@@ -35,6 +40,16 @@ def main():
             except (ImportError, ValueError) as error:
                 raise DeviceError("The desktop app requires GTK 4, PyGObject, and Pycairo for this Python interpreter.") from error
             return run(demo=args.command == "demo")
+
+        if args.command == "firmware" and args.action == "recover":
+            from direwolf.firmware import pending_ports, recover
+
+            ports = [port for port in pending_ports() if args.port in (None, port)]
+            if len(ports) != 1:
+                raise DeviceError("Select a USB port with pending firmware recovery using --port.")
+            _, identity = recover(ports[0])
+            print(f"Controller responsive in XInput · firmware {identity.firmware}")
+            return 0
 
         devices = discover()
         if args.command == "list":
@@ -48,6 +63,31 @@ def main():
         matches = [device for device in devices if args.port in (None, device.port)]
         if len(matches) != 1:
             raise DeviceError("Connect one Direwolf 4 in USB XInput mode, or select it with --port.")
+        if args.command == "firmware":
+            from direwolf.firmware import can_install, check_update, install, validate_connection
+
+            device = matches[0]
+            with USB(device) as transport:
+                identity = Controller(transport).identify()
+            if args.action == "install":
+                validate_connection(identity)
+            offer = check_update(identity)
+            if not offer:
+                print(f"Flydigi offered no controller update for firmware {identity.firmware}.")
+                return 0
+            supported = can_install(identity, offer)
+            print(f"Flydigi offers {identity.firmware} → {offer.version} for model {identity.model}.")
+            if offer.notes:
+                print(offer.notes)
+            if args.action == "check":
+                print("Linux installation verified." if supported else "Linux installation is unverified for this transition.")
+                return 0
+            print(f"Warning: {INSTALL_WARNING}", file=sys.stderr)
+            if not args.yes:
+                raise DeviceError("Pass --yes to confirm installation.")
+            _, updated = install(device, identity, offer, lambda message: print(message, flush=True))
+            print(f"Verified firmware {updated.firmware} in USB XInput.")
+            return 0
         if args.command == "gyro-mouse":
             from threading import Event
             from direwolf.gyro import run_gyro_mouse
