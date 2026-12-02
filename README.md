@@ -73,10 +73,16 @@ Enable **Device → Fast Swap Config** to switch directly on the Direwolf 4, eve
 | Gyro | Onboard stick mapping and XInput gyro-to-mouse, activation, sensitivity and draggable response curve | Mouse movement and simultaneous virtual Xbox-style gamepad verified on receiver at the 1000 Hz setting |
 | Macros | Timed button/stick sequences, play once/hold/toggle and repeat delay | v3.1 codec exercised in tests. Direwolf 4 playback needs guided testing |
 | Vibration | Left/right grip strength, short tests, and independent continuous tests | Linux force feedback; motor response needs guided testing |
-| Device | Standby timer and 500/1000 Hz polling rate | Both changed, read back and restored on the connected controller |
+| Device | Standby timer, 500/1000 Hz polling rate, physical Turbo shortcut, Dock Smart Sleep, joystick debounce, automatic calibration, and rebounce | Settings changed, read back, and restored on a Direwolf 4. Dock behavior requires a compatible dock |
 | Input test | Live stick plots, trigger meters, pressed-button indicators, and sampled USB report rate | Evdev axes opened. USB sample measured approximately 961 reports/s over the receiver |
 
-Windows feature parity is incomplete. Outstanding work includes keyboard and mouse button remapping, macro recording from live inputs, guided stick/trigger/gyro calibration, raw motion telemetry, additional report-rate options and global stick settings, vendor sharing, firmware update, and validating other connection modes.
+### Controller-wide settings
+
+- **Turbo Function** in **Device** enables the physical shortcut. Hold **Turbo** and tap a supported button, then hold that button by itself for rapid fire. Repeat the shortcut to remove rapid fire from that button. With **Turbo Function** off, the shortcut does not assign rapid fire. Use **Buttons** to edit a profile’s per-button Turbo assignments and rates. The physical shortcut was tested with the app closed in both switch states. [Direwolf 4 user manual](https://gamepadla.com/upload/manuals/flydigi-direwolf-4.pdf)
+- **Joystick debounce**, **Rebounce algorithm**, and **Automatic calibration** apply across onboard profiles and run on the controller with the app closed. Debounce filters small fluctuations. Rebounce reduces opposite-direction input after you release a stick. Automatic calibration centers the sticks after about three seconds of stillness and requires joystick debounce. Flydigi also documents that stick-center compensation can prevent calibration. [Flydigi joystick settings guide](https://help.flydigi.com/docs/upa609to06zuigcg)
+- **Dock Smart Sleep** is for a compatible charging dock. The controller accepted and reported the setting. Physical sleep and wake have yet to be tested.
+
+Windows feature parity is incomplete. Outstanding work includes keyboard and mouse button remapping, macro recording from live inputs, guided stick/trigger/gyro calibration, raw motion telemetry, additional report-rate options, stick precision and center sensitivity, vendor sharing, firmware update, and validating other connection modes.
 
 ## Gyro mouse while playing
 

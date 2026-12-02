@@ -23,6 +23,16 @@ STANDBY_MINUTES = (1, 5, 10, 15, 30, 60, 120, 180)
 MAX_PARCELS = 128
 PROFILE_READ_SECONDS = 4.5
 
+# Reply offset, enabled value, and write command before its value byte.
+HARDWARE_TOGGLES = {
+    "quick_switch": (5, 1, (0xA2,)),
+    "turbo_function": (1, 0, (0x50, 0x06)),
+    "joystick_debounce": (2, 0, (0x50, 0x08)),
+    "automatic_calibration": (3, 0, (0x50, 0x09)),
+    "rebounce": (9, 0, (0x50, 0x0E)),
+    "dock_smart_sleep": (11, 1, (0x50, 0x10)),
+}
+
 
 def frame(command, payload=b""):
     if len(payload) > 12:
@@ -36,6 +46,11 @@ class HardwareSettings:
     standby_minutes: int
     report_rate: int | None
     quick_switch: bool | None
+    turbo_function: bool | None = None
+    joystick_debounce: bool | None = None
+    automatic_calibration: bool | None = None
+    rebounce: bool | None = None
+    dock_smart_sleep: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -293,14 +308,14 @@ class Controller:
         self._require_identity()
         self._send(0x50, 7)
         data = self._expect((0x50,), lambda data: len(data) >= 7 and data[0] == 7)
-        quick_switch = bool(data[5]) if data[5] in (0, 1) else None
-        return HardwareSettings(data[4], REPORT_RATES.get(data[6]), quick_switch)
+        toggles = {
+            name: data[offset] == on if offset < len(data) and data[offset] in (0, 1) else None
+            for name, (offset, on, _) in HARDWARE_TOGGLES.items()
+        }
+        return HardwareSettings(data[4], REPORT_RATES.get(data[6]), **toggles)
 
     def report_rate_setting(self):
         return self.hardware_settings().report_rate
-
-    def quick_switch_setting(self):
-        return self.hardware_settings().quick_switch
 
     def sleep_minutes(self):
         self._require_identity()
@@ -395,7 +410,19 @@ def change_standby(device, minutes):
 
 
 def change_quick_switch(device, enabled):
-    return change_hardware_setting(device, Controller.quick_switch_setting, enabled, (0xA2, int(enabled)))
+    return change_hardware_toggle(device, "quick_switch", enabled)
+
+
+def change_hardware_toggle(device, name, enabled):
+    _, on, command = HARDWARE_TOGGLES[name]
+
+    def read(controller):
+        value = getattr(controller.hardware_settings(), name)
+        if value is None:
+            raise DeviceError("The controller did not report this setting.")
+        return value
+
+    return change_hardware_setting(device, read, enabled, (*command, on if enabled else 1 - on))
 
 
 def change_hardware_setting(device, read_setting, expected, command):

@@ -24,7 +24,7 @@ from .profile import (
     rescale_trigger_window, sample_profile,
 )
 from .protocol import (
-    Controller, REPORT_RATES, STANDBY_MINUTES, change_quick_switch,
+    Controller, REPORT_RATES, STANDBY_MINUTES, change_hardware_toggle,
     change_report_rate, change_standby, save_onboard,
 )
 from .usb import DeviceError, USB, discover
@@ -80,7 +80,7 @@ PAGE_DESCRIPTIONS = {
     "Gyro": "Use controller motion to aim with the mouse or move a stick. Set the activation button and sensitivity here.",
     "Vibration": "Set the strength of each grip motor and test the motors individually.",
     "Macros": "Build timed sequences of button presses and stick movements, then assign them to a controller button.",
-    "Device": "Set profile shortcuts, USB polling rate, and the standby timer.",
+    "Device": "Set profile shortcuts, USB polling, standby, and controller-wide joystick options.",
     "Input test": "Watch button presses, stick position and trigger travel. Check the USB report rate or test the grip motors.",
 }
 
@@ -1539,20 +1539,17 @@ class Station(Gtk.ApplicationWindow):
             return
         settings = self.settings[device]
         standby, polling = settings.standby_minutes, settings.report_rate
-        quick_switch = Gtk.Switch(active=settings.quick_switch is True, valign=Gtk.Align.CENTER)
-        quick_switch.set_sensitive(settings.quick_switch is not None and not self.stream_running)
-        quick_switch.connect("state-set", lambda _, enabled: self.write_quick_switch(device, enabled))
-        page.append(row("Fast Swap Config", quick_switch))
-        page.append(label(
-            "Use Fn + A, B, X, or Y to activate onboard slots 1, 2, 3, or 4. Works with the app closed."
-            if settings.quick_switch is not None else
-            "The controller didn’t report the shortcut setting.", "muted"
-        ))
+        self.device_toggle(page, device, "quick_switch", "Fast Swap Config",
+                           "Use Fn + A, B, X, or Y to activate onboard slots 1, 2, 3, or 4. Works with the app closed.")
+        self.device_toggle(page, device, "turbo_function", "Turbo Function",
+                           "Enable the controller’s physical Turbo button shortcuts. Set per-button turbo in Buttons.")
         choices = {value: f"{value} min" for value in STANDBY_MINUTES}
         if standby not in choices:
             choices[standby] = f"Current value ({standby})"
         widget, selected = choice(choices, standby)
         page.append(row("Standby after", widget, button("Set", lambda _: self.write_sleep(device, selected()))))
+        self.device_toggle(page, device, "dock_smart_sleep", "Dock Smart Sleep",
+                           "Put the controller to sleep when you place it on a compatible charging dock.")
         rates = {value: f"{value} Hz" for value in sorted(REPORT_RATES.values())}
         if polling not in rates:
             rates[polling] = "Unknown"
@@ -1566,6 +1563,31 @@ class Station(Gtk.ApplicationWindow):
         update_rate_action()
         page.append(row("New polling rate", rate_widget, set_rate))
         page.append(label("Changing the polling rate briefly restarts the USB receiver.", "muted"))
+        sticks = box(True, 8, "panel")
+        sticks.append(label("Joystick global settings", "section"))
+        sticks.append(label("These settings apply to every onboard profile.", "muted"))
+        self.device_toggle(sticks, device, "rebounce", "Rebounce algorithm",
+                           "Reduce unwanted input in the opposite direction when a stick snaps back to center.")
+        self.device_toggle(sticks, device, "joystick_debounce", "Joystick debounce",
+                           "Filter small, brief fluctuations in stick input.")
+        debounce_on = settings.joystick_debounce is True
+        self.device_toggle(
+            sticks, device, "automatic_calibration", "Automatic calibration",
+            "Adjust the stick centers when the controller has been still for about three seconds. "
+            "Stick center compensation can prevent calibration."
+            if debounce_on else "Turn on joystick debounce to use automatic calibration.",
+            allow_change=debounce_on,
+        )
+        page.append(sticks)
+
+    def device_toggle(self, page, device, field, title, description, *, allow_change=True):
+        value = getattr(self.settings[device], field)
+        toggle = Gtk.Switch(active=value is True, valign=Gtk.Align.CENTER)
+        toggle.update_property([Gtk.AccessibleProperty.LABEL], [title])
+        toggle.set_sensitive(allow_change and value is not None and not self.stream_running)
+        toggle.connect("state-set", lambda _, enabled: self.write_device_toggle(device, field, title, enabled))
+        page.append(row(title, toggle))
+        page.append(label(description if value is not None else "The controller didn’t report this setting.", "muted"))
 
     def polling_rate_label(self):
         device = self.device
@@ -1589,16 +1611,17 @@ class Station(Gtk.ApplicationWindow):
             device, lambda c: (c.hardware_settings(), c.active_slot())
         ), done)
 
-    def write_quick_switch(self, device, enabled):
+    def write_device_toggle(self, device, field, title, enabled):
         settings = self.settings[device]
-        if settings.quick_switch is None or settings.quick_switch == enabled:
+        value = getattr(settings, field)
+        if value is None or value == enabled:
             return True
         self.task(
-            "Updating the controller’s profile shortcut…",
-            lambda: change_quick_switch(device, enabled),
+            f"Updating {title}…",
+            lambda: change_hardware_toggle(device, field, enabled),
             lambda candidate: self.setting_changed(
-                device, candidate, replace(settings, quick_switch=enabled),
-                f"Fast Swap Config verified · {'On' if enabled else 'Off'}."
+                device, candidate, replace(settings, **{field: enabled}),
+                f"{title} verified · {'On' if enabled else 'Off'}."
             ),
         )
         return True

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 from collections import deque
 from contextlib import nullcontext
+from dataclasses import replace
 from unittest import TestCase
 from unittest.mock import patch
 
 from direwolf.profile import Profile, sample_profile
 from direwolf.protocol import (
-    Controller, HardwareSettings, Identity, IncompleteProfile, change_quick_switch, frame, save_onboard,
+    Controller, HardwareSettings, Identity, IncompleteProfile, change_hardware_toggle, frame, save_onboard,
 )
 from direwolf.usb import Device, DeviceError, Disconnected
 
@@ -27,7 +28,7 @@ class FakeUSB:
         self.start = 0
         self.pending = False
         self.commit_ack = True
-        self.quick_switch = 0
+        self.settings = bytearray.fromhex("07 00 00 00 0f 00 01 02 11 01 00 01")
         self.history = []
 
     def reply(self, command, data):
@@ -76,9 +77,12 @@ class FakeUSB:
             self.memory = bytearray(self.slots[self.active])
             self.reply(command, b"\x05\x01")
         elif command == 0x50 and data[0] == 7:
-            self.reply(command, bytes((7, 0, 0, 0, 15, self.quick_switch, 1)))
+            self.reply(command, bytes(self.settings))
+        elif command == 0x50 and data[0] in (6, 8, 9, 14, 16):
+            offset = {6: 1, 8: 2, 9: 3, 14: 9, 16: 11}[data[0]]
+            self.settings[offset] = data[1]
         elif command == 0xA2:
-            self.quick_switch = data[0]
+            self.settings[5] = data[0]
         else:
             raise AssertionError(f"Unexpected command {command:#x}")
 
@@ -127,17 +131,32 @@ class ProtocolTests(TestCase):
         self.assertEqual(saved[:225] + saved[227:], modified.data[:225] + modified.data[227:])
         self.assertEqual(self.usb.active, 0)
 
-    def test_quick_switch_toggles_without_changing_the_slots(self):
+    def test_device_toggles_round_trip_without_changing_other_settings_or_slots(self):
         device = Device("1-2", 1, 12, "Flydigi Direwolf 4")
         before = self.usb.slots.copy()
+        initial = HardwareSettings(15, 1000, False, True, True, True, False, True)
+        self.assertEqual(self.controller.hardware_settings(), initial)
         with patch("direwolf.protocol.USB", side_effect=lambda _: nullcontext(self.usb)):
             with patch("direwolf.protocol.discover", return_value=[device]):
-                for enabled in (True, False):
-                    self.assertEqual(change_quick_switch(device, enabled), device)
-                    self.assertEqual(self.controller.hardware_settings(), HardwareSettings(15, 1000, enabled))
+                for name in ("quick_switch", "turbo_function", "joystick_debounce",
+                             "automatic_calibration", "rebounce", "dock_smart_sleep"):
+                    with self.subTest(name=name):
+                        original = getattr(initial, name)
+                        for enabled in (not original, original):
+                            self.assertEqual(change_hardware_toggle(device, name, enabled), device)
+                            self.assertEqual(self.controller.hardware_settings(), replace(initial, **{name: enabled}))
         self.assertEqual(self.usb.history.count(0xA2), 2)
         self.assertEqual(self.usb.active, 0)
         self.assertEqual(self.usb.slots, before)
+
+    def test_unknown_device_toggle_cannot_be_written(self):
+        device = Device("1-2", 1, 12, "Flydigi Direwolf 4")
+        self.usb.settings[11] = 0xFF
+        self.assertIsNone(self.controller.hardware_settings().dock_smart_sleep)
+        with patch("direwolf.protocol.USB", return_value=nullcontext(self.usb)):
+            with self.assertRaisesRegex(DeviceError, "did not report"):
+                change_hardware_toggle(device, "dock_smart_sleep", True)
+        self.assertEqual(self.usb.settings[11], 0xFF)
 
     def test_stale_editor_refuses_writing(self):
         stale = bytearray(self.usb.slots[1])
