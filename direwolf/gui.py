@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from threading import Event, Thread
+from time import monotonic
 
 import gi
 
@@ -17,65 +18,130 @@ from flydigi_linux import APP_NAME
 
 from . import firmware
 from .gyro import run_xinput
-from .input import InputState, Joystick, VibrationPreview
+from .input import InputState, Joystick, SwitchMotion, VibrationPreview, discover_bluetooth_pads
 from .library import (
-    BACKUP_LIMIT, backup_directory, backup_files, backup_is_pinned, delete_backup,
-    save_backup, set_backup_pinned, write_profile,
+    BACKUP_LIMIT, backup_directory, backup_files, backup_is_pinned, backup_label, delete_backup,
+    rename_backup, save_backup, set_backup_pinned, write_profile,
 )
 from .mouse import native_mice
+from .themes import HEX_COLOR, THEMES, Theme, available_themes, load_theme, save_custom_theme, save_theme
+from .update_ui import AppUpdates
 from .profile import (
     Action, BUTTONS, FACTORY_PROFILE_MODELS, Macro, Profile, STICK_DIRECTIONS,
     rescale_trigger_window, sample_profile,
 )
 from .protocol import (
-    Controller, REPORT_RATES, STANDBY_MINUTES, change_hardware_toggle,
-    change_report_rate, change_standby, save_onboard,
+    Controller, PROFILE_SLOTS, REPORT_RATES, SLOTS, STANDBY_MINUTES, SWITCH_SLOTS, change_hardware_toggle,
+    change_report_rate, change_standby, profile_slot_label, save_onboard,
 )
 from .usb import DeviceError, USB, discover
 from .widgets import ControllerDiagram, InputDashboard, absolute_curve, stick_curve
 
 CSS = """
-.station { background: #111620; color: #eef2ff; }
-.station headerbar, .station .footer { background: #171e2b; color: #eef2ff; }
-.station .rail { background: #171e2b; padding: 22px 15px; border-right: 1px solid #283246; }
-.station stackswitcher, .station stacksidebar { background: transparent; }
-.station stacksidebar list { background: transparent; color: #b9c5dd; }
-.station stacksidebar row { min-height: 32px; border-radius: 8px; padding: 1px 9px; }
-.station stacksidebar row:selected { background: #2b3c60; color: #ffffff; }
+.station { background: @station_base; color: @station_text; }
+.station headerbar, .station .footer { background: @station_chrome; color: @station_text; }
+.station .rail { background: @station_chrome; padding: 22px 15px; border-right: 1px solid @station_border; }
+.station stackswitcher { background: transparent; }
+.station .settings-sidebar,
+.station .settings-sidebar scrolledwindow,
+.station .settings-sidebar viewport,
+.station .settings-sidebar list {
+    background: @station_chrome; color: @station_muted;
+    border: none; box-shadow: none;
+}
+.station .settings-sidebar row {
+    min-height: 38px; border-radius: 0; padding: 2px 12px;
+    background: @station_chrome; color: @station_muted; box-shadow: none;
+}
+.station .settings-sidebar row:hover { background: mix(@station_chrome, @station_accent, .17); color: @station_text; }
+.station .settings-sidebar row:focus-visible { outline: 2px solid @station_accent; outline-offset: -2px; }
+.station .settings-sidebar row:selected { background: @station_overlay; color: @station_accent; }
+.station .settings-sidebar row:selected:hover { background: mix(@station_overlay, @station_accent, .20); }
 .station .stage { padding: 22px 28px; }
-.station .summary { background: #263b63; border: 1px solid #395682; border-radius: 16px; padding: 24px; }
-.station .panel { background: #1b2434; border: 1px solid #2d3950; border-radius: 12px; padding: 14px; }
-.station .strip { border-bottom: 1px solid #29364b; padding: 6px 0; }
-.station .muted { color: #abb9d2; }
-.station .live-indicator { color: #a2e6c1; font-weight: 750; }
-.station .live-values { font-variant-numeric: tabular-nums; color: #cdd8ef; }
-.station .battery levelbar block.filled { background-color: #87d9b2; border-color: #87d9b2; }
+.station .summary { background: @station_overlay; border: 1px solid @station_border; border-radius: 16px; padding: 24px; }
+.station .panel { background: @station_surface; border: 1px solid @station_border; border-radius: 12px; padding: 14px; }
+.station .strip { border-bottom: 1px solid @station_border; padding: 6px 0; }
+.station .muted { color: @station_muted; }
+.station .live-indicator { color: @station_success; font-weight: 750; }
+.station .live-values { font-variant-numeric: tabular-nums; color: @station_muted; }
+.station .battery levelbar block.filled { background-color: @station_success; border-color: @station_success; }
 .station .battery button { min-height: 21px; min-width: 21px; padding: 0 3px; }
-.station .eyebrow { color: #9eacc4; font-size: 10px; font-weight: 750; letter-spacing: 1px; }
+.station .eyebrow { color: @station_muted; font-size: 10px; font-weight: 750; letter-spacing: 1px; }
 .station .headline { font-size: 29px; font-weight: 800; }
 .station .section { font-size: 16px; font-weight: 750; }
-.station .accent { background: #a6c7ff; color: #10213d; font-weight: 750; }
-.station .accent:hover { background: #c0d7ff; }
-.station .accent:disabled { background: #2a3850; color: #adbbd1; }
+.station button { background: @station_surface; color: @station_text; border-color: @station_border; }
+.station button:hover { background: mix(@station_surface, @station_accent, .20); border-color: @station_accent; }
+.station button:active, .station button:checked { background: @station_overlay; }
+.station button:checked:hover { background: mix(@station_overlay, @station_accent, .20); }
+.station button:focus-visible { outline: 2px solid @station_accent; outline-offset: -2px; }
+.station button:disabled { background: @station_surface; color: alpha(@station_muted, .62); border-color: @station_border; }
+.station button.destructive-action { color: @station_error; }
+.station headerbar windowcontrols button { background-color: transparent; color: @station_muted;
+  border-color: transparent; transition: none; }
+.station headerbar windowcontrols button:hover { background-color: mix(@station_chrome, @station_accent, .24);
+  color: @station_accent; border-color: @station_border; }
+.station headerbar windowcontrols button.close:hover { background-color: mix(@station_chrome, @station_error, .24);
+  color: @station_error; }
+.station headerbar windowcontrols button:active { background-color: @station_overlay; }
+/* Keep the native controls and their layout, with glyphs independent of the desktop icon theme. */
+.station headerbar windowcontrols button.minimize image,
+.station headerbar windowcontrols button.maximize image,
+.station headerbar windowcontrols button.close image { opacity: 0; min-width: 16px; min-height: 16px; }
+.station headerbar windowcontrols button.minimize,
+.station headerbar windowcontrols button.maximize,
+.station headerbar windowcontrols button.close { background-repeat: no-repeat; background-position: center; }
+.station headerbar windowcontrols button.minimize {
+  background-image: linear-gradient(currentColor, currentColor); background-size: 12px 2px; }
+.station headerbar windowcontrols button.maximize {
+  background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+                    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
+  background-size: 12px 2px, 12px 2px, 2px 12px, 2px 12px;
+  background-position: center calc(50% - 5px), center calc(50% + 5px),
+                       calc(50% - 5px) center, calc(50% + 5px) center; }
+window.station.maximized headerbar windowcontrols button.maximize {
+  background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+                    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor),
+                    linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor);
+  background-size: 8px 2px, 8px 2px, 2px 8px, 2px 8px, 8px 2px, 2px 8px;
+  background-position: calc(50% - 2px) calc(50% - 2px), calc(50% - 2px) calc(50% + 5px),
+                       calc(50% - 5px) calc(50% + 2px), calc(50% + 2px) calc(50% + 2px),
+                       calc(50% + 2px) calc(50% - 5px), calc(50% + 5px) calc(50% - 2px); }
+.station headerbar windowcontrols button.close {
+  background-image: linear-gradient(45deg, transparent 44%, currentColor 44%, currentColor 56%, transparent 56%),
+                    linear-gradient(135deg, transparent 44%, currentColor 44%, currentColor 56%, transparent 56%);
+  background-size: 10px 10px, 10px 10px; }
+.station .accent { background: @station_accent; color: @station_on_accent; font-weight: 750; }
+.station .accent:hover { background: shade(@station_accent, 1.08); }
+.station .accent:disabled { background: @station_overlay; color: @station_muted; }
 .station button.hotspot { padding: 0; min-width: 0; min-height: 0; border-radius: 7px;
   background: transparent; color: #192f49; border: 1px solid transparent;
   box-shadow: none; text-shadow: none; font-weight: 750; }
 .station button.hotspot.round { border-radius: 40px; }
 .station button.hotspot.compact-label { font-size: 9px; }
-.station button.hotspot:hover, .station button.hotspot:focus-visible { background: #f1f7ff;
-  border-color: #2e68a6; color: #10213d; }
-.station button.hotspot.selected { background: #b7d6ff; border-color: #245589; color: #10213d; }
-.station button.hotspot.pressed { background: #167452; border-color: #0d4e38; color: #fff;
+.station button.hotspot:hover, .station button.hotspot:focus-visible { background: shade(@station_accent, 1.06);
+  border-color: @station_on_accent; color: @station_on_accent; }
+.station button.hotspot.selected { background: @station_accent; border-color: @station_on_accent; color: @station_on_accent; }
+.station button.hotspot.selected:hover { background: shade(@station_accent, 1.06); }
+.station button.hotspot.pressed { background: @station_success; border-color: @station_base; color: @station_base;
   transition: none; }
-.station button.hotspot.home.pressed { background: rgba(31, 191, 129, 0.38); border-color: #167452; }
-.station button.hotspot.pressed.selected { box-shadow: 0 0 0 2px #245589; border-color: #b7d6ff; }
-.station .badge { color: #baccf0; background: #283a5b; border-radius: 12px; padding: 4px 10px; }
-.station .unsaved { color: #ffe3ad; background: #46391f; }
-.station .error-text { color: #ffb8b0; }
-.station .footer { padding: 12px 22px; border-top: 1px solid #283246; }
+.station button.hotspot.home.pressed { background: alpha(@station_success, .48); border-color: @station_success; }
+.station button.hotspot.pressed.selected { box-shadow: 0 0 0 2px @station_accent; border-color: @station_base; }
+.station .badge { color: @station_muted; background: @station_overlay; border-radius: 12px; padding: 4px 10px; }
+.station .unsaved { color: @station_warning; background: @station_overlay; }
+.station .error-text { color: @station_error; }
+.station .shortcut { padding: 7px 0; }
+.station .shortcut + .shortcut { border-top: 1px solid @station_border; }
+.station .shortcut-title { font-weight: 750; }
+.station .keycap { min-width: 14px; color: @station_text; background: @station_overlay; font-weight: 750;
+  border: 1px solid @station_border; border-bottom: 2px solid @station_border; border-radius: 6px; padding: 3px 8px; }
+.station .keycap-timing { color: @station_muted; font-size: 11px; }
+.station .footer { padding: 12px 22px; border-top: 1px solid @station_border; }
+.station .theme-choice:checked { background: @station_overlay; border-color: @station_accent; }
+.station .theme-choice:checked:hover { background: mix(@station_overlay, @station_accent, .20); }
+.station button.link { color: @station_accent; }
 """
 OUTPUTS = {255: "Default", **{key: BUTTONS[key] for key in range(16)}}
-PAGES = ("Overview", "Buttons", "Sticks", "Triggers", "Gyro", "Vibration", "Macros", "Device", "Input test")
+PAGES = ("Overview", "Buttons", "Sticks", "Triggers", "Gyro", "Vibration", "Macros", "Device", "Input test", "Guide", "Themes")
 PAGE_DESCRIPTIONS = {
     "Overview": "See the connection and firmware, choose an onboard profile, and rename the loaded slot.",
     "Buttons": "Controls highlight as Linux receives input. Hover to see an assignment, or select a control to remap it or configure turbo.",
@@ -84,8 +150,10 @@ PAGE_DESCRIPTIONS = {
     "Gyro": "Use controller motion to aim with the mouse or move a stick. Set the activation button and sensitivity here.",
     "Vibration": "Set the strength of each grip motor and test the motors individually.",
     "Macros": "Build timed sequences of button presses and stick movements, then assign them to a controller button.",
-    "Device": "These settings apply to all four onboard profiles. Changes take effect when applied here.",
-    "Input test": "Watch button presses, stick position and trigger travel. Check the USB report rate or test the grip motors.",
+    "Device": "Controller-wide settings. Changes take effect when applied here.",
+    "Input test": "Watch button presses and stick movement. The available tests depend on the connection mode.",
+    "Guide": "Direwolf 4 reference for connection, gyro and maintenance.",
+    "Themes": "Choose the colors used by Flydigi-Linux.",
 }
 
 
@@ -134,10 +202,38 @@ def row(text, *widgets):
     return line
 
 
+def shortcut(keys, timing, title, detail):
+    entry = box(True, 4, "shortcut")
+    combination = box(False, 4)
+    for index, key in enumerate(keys):
+        if index:
+            combination.append(label("+", "muted"))
+        cap = label(key, "keycap")
+        cap.set_xalign(.5)
+        combination.append(cap)
+    if timing:
+        combination.append(label(timing, "keycap-timing"))
+    entry.append(combination)
+    entry.append(label(title, "shortcut-title"))
+    if detail:
+        description = label(detail, "muted")
+        description.set_max_width_chars(38)
+        entry.append(description)
+    return entry
+
+
 class Station(Gtk.ApplicationWindow):
     def __init__(self, app, demo):
         super().__init__(application=app, title=APP_NAME, default_width=1100, default_height=770)
         self.add_css_class("station")
+        self.styles = Gtk.CssProvider()
+        # Keep palette rules inside .station, including when the desktop supplies GTK user CSS.
+        Gtk.StyleContext.add_provider_for_display(self.get_display(), self.styles, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+        self.themes = available_themes()
+        self.theme = load_theme()
+        self.apply_theme()
+        self.connect("destroy", lambda window: Gtk.StyleContext.remove_provider_for_display(
+            window.get_display(), window.styles))
         self.connect("close-request", self.close_requested)
         self.demo = demo
         self.executor = ThreadPoolExecutor(max_workers=1)
@@ -145,6 +241,7 @@ class Station(Gtk.ApplicationWindow):
         self.rendering = False
         self.rendered_page = None
         self.devices = []
+        self.bluetooth_pads = []
         self.native_mouse = False
         self.mapping_source = 4
         self.show_button_input = None
@@ -166,8 +263,9 @@ class Station(Gtk.ApplicationWindow):
         self.settings = {}
         self.active = None
         self.active_device = None
-        self.demo_profiles = [bytes(sample_profile().data) for _ in range(4)]
+        self.demo_profiles = [bytes(sample_profile().data) for _ in PROFILE_SLOTS]
         self.joystick = None
+        self.motion_sensor = None
         self.raw_paddles = ()
         self.report_rate_result = {}
         self.stream_rate = None
@@ -187,6 +285,8 @@ class Station(Gtk.ApplicationWindow):
         self.files_menu.set_menu_model(files)
         titlebar.pack_end(self.files_menu)
         titlebar.pack_end(Gtk.Button(label="Manage backups", action_name="win.manage-backups"))
+        self.app_updates = AppUpdates(self)
+        titlebar.pack_end(self.app_updates.button)
         for name, callback in (("save", self.save), ("import", self.import_file), ("export", self.export),
                                ("restore", lambda *_: self.import_file(backups=True)),
                                ("manage-backups", self.manage_backups)):
@@ -228,7 +328,7 @@ class Station(Gtk.ApplicationWindow):
         battery.append(self.polling_status)
         rail.append(battery)
         rail.append(label("ONBOARD SLOT", "eyebrow"))
-        self.slot_menu = Gtk.DropDown.new_from_strings([f"Slot {index}" for index in range(1, 5)])
+        self.slot_menu = Gtk.DropDown.new_from_strings([profile_slot_label(slot) for slot in PROFILE_SLOTS])
         rail.append(self.slot_menu)
         self.load_button = button("Load selected slot", self.load)
         self.load_button.set_tooltip_text("Load the full profile into every editor.")
@@ -241,6 +341,7 @@ class Station(Gtk.ApplicationWindow):
         self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.pages.set_vexpand(True)
         self.sidebar = Gtk.StackSidebar(stack=self.pages)
+        self.sidebar.add_css_class("settings-sidebar")
         self.sidebar.set_vexpand(True)
         self.sidebar.set_hexpand(False)
         rail.append(self.sidebar)
@@ -278,6 +379,7 @@ class Station(Gtk.ApplicationWindow):
         for action in (self.discard_button, self.factory_button, self.save_button):
             action.set_valign(Gtk.Align.CENTER)
             footer.append(action)
+        self.slot_menu.connect("notify::selected", lambda *_: self.update_controls())
         self.refresh()
         if self.demo:
             self.load()
@@ -295,22 +397,32 @@ class Station(Gtk.ApplicationWindow):
         index = self.device_menu.get_selected()
         return self.devices[index] if index < len(self.devices) else None
 
+    @property
+    def bluetooth_pad(self):
+        index = self.device_menu.get_selected() - len(self.devices)
+        return self.bluetooth_pads[index] if 0 <= index < len(self.bluetooth_pads) else None
+
     def refresh(self, *_, preferred=None, read_settings=True):
         if self.busy or self.stream_kind == "gyro":
             return
         if self.defer_paddle_operation(lambda: self.refresh(preferred=preferred, read_settings=read_settings)):
             return
         self.stop_input()
-        selected = preferred if preferred is not None else self.device
+        selected = preferred if preferred is not None else self.device or self.bluetooth_pad
         self.devices = discover() if not self.demo else []
+        self.bluetooth_pads = discover_bluetooth_pads() if not self.demo else []
         self.native_mouse = bool(native_mice()) if not self.demo else False
-        if self.native_mouse and not self.devices:
+        if self.native_mouse and not (self.devices or self.bluetooth_pads):
             self.status.set_label("DirectInput mouse detected. Switch to XInput to load or save profiles.")
         names = [device.product + " · " + device.port for device in self.devices]
+        names.extend(pad.connection_label for pad in self.bluetooth_pads)
+        devices = self.devices + self.bluetooth_pads
         with self.device_menu.handler_block(self.device_selection):
             self.device_menu.set_model(Gtk.StringList.new(["Offline demo"] if self.demo else names))
-            if selected in self.devices:
-                self.device_menu.set_selected(self.devices.index(selected))
+            if selected in devices:
+                self.device_menu.set_selected(devices.index(selected))
+        if self.bluetooth_pad:
+            self.status.set_label(f"Connected · {self.bluetooth_pad.connection_label}")
         if read_settings:
             self.settings.clear()
             self.report_rate_result.clear()
@@ -332,9 +444,12 @@ class Station(Gtk.ApplicationWindow):
         self.device_menu.set_sensitive(not self.busy and not self.stream_running)
         self.slot_menu.set_sensitive(not self.busy and not gyro_mouse)
         self.load_button.set_sensitive(controls_ready)
-        self.activate_button.set_sensitive(controls_ready)
+        self.activate_button.set_sensitive(controls_ready and self.slot_menu.get_selected() in SLOTS)
+        self.activate_button.set_tooltip_text("Use the controller's profile shortcut while in NS mode."
+                                               if self.slot_menu.get_selected() in SWITCH_SLOTS else None)
         self.discard_button.set_sensitive(loaded and (self.dirty or bool(self.form_errors)))
-        factory_supported = self.demo or (self.loaded_hardware and self.loaded_hardware[0] in FACTORY_PROFILE_MODELS)
+        factory_supported = (loaded and self.loaded[1] in SLOTS and
+                             (self.demo or self.loaded_hardware[0] in FACTORY_PROFILE_MODELS))
         self.factory_button.set_sensitive(loaded and bool(factory_supported))
         self.factory_button.set_tooltip_text(
             "Stage factory defaults for the entire loaded profile. Save to apply them on the controller."
@@ -355,7 +470,7 @@ class Station(Gtk.ApplicationWindow):
         if self.loaded:
             title = self.profile.title or "Untitled"
             source = f" · USB {self.loaded[0].port}" if self.loaded[0] and self.loaded[0] != self.device else ""
-            self.selected_label.set_label(f"{title} · Editing slot {self.loaded[1] + 1}{source}")
+            self.selected_label.set_label(f"{title} · Editing {profile_slot_label(self.loaded[1])}{source}")
         else:
             self.selected_label.set_label("No profile loaded")
 
@@ -390,6 +505,8 @@ class Station(Gtk.ApplicationWindow):
         self.render_page()
         if self.device:
             self.read_settings(self.device)
+        elif self.bluetooth_pad:
+            self.status.set_label(f"Connected · {self.bluetooth_pad.connection_label}")
 
     def defer_paddle_operation(self, proceed):
         if self.stream_kind != "paddles":
@@ -440,7 +557,7 @@ class Station(Gtk.ApplicationWindow):
             resolved = self.loaded[0] if (device and self.loaded and self.loaded[0]
                                           and self.loaded[0].port == device.port and device not in self.devices) else device
             self.load_slot(resolved, slot)
-        self.confirm_draft(f"Load slot {slot + 1}?", load_selected)
+        self.confirm_draft(f"Load {profile_slot_label(slot)}?", load_selected)
 
     def load_slot(self, device, slot):
         def work():
@@ -458,9 +575,9 @@ class Station(Gtk.ApplicationWindow):
             self.form_errors.clear()
             if identity:
                 self.identities[device] = identity
-            self.status.set_label(f"Loaded the full profile from onboard slot {slot + 1}.")
+            self.status.set_label(f"Loaded {profile_slot_label(slot)}.")
 
-        self.task(f"Loading slot {slot + 1}…", work, done)
+        self.task(f"Loading {profile_slot_label(slot)}…", work, done)
 
     def save(self, *_, then=None):
         if not self.lookup_action("save").get_enabled():
@@ -479,7 +596,10 @@ class Station(Gtk.ApplicationWindow):
 
             def keep_original(data):
                 nonlocal backup
-                backup = save_backup(slot, data)
+                if slot in SWITCH_SLOTS:
+                    backup = save_backup(slot - SWITCH_SLOTS.start, data, switch=True)
+                else:
+                    backup = save_backup(slot, data)
                 return backup
 
             candidate, saved = save_onboard(device, *self.loaded_hardware, slot, before, after, keep_original, progress)
@@ -497,15 +617,18 @@ class Station(Gtk.ApplicationWindow):
                 if device in self.settings:
                     self.settings[candidate] = self.settings.pop(device)
                 self.refresh(preferred=candidate, read_settings=False)
-            self.status.set_label(f"Slot {slot + 1} saved and verified. Backup kept." if backup
-                                  else f"Slot {slot + 1} saved in this demo session.")
+            name = profile_slot_label(slot)
+            self.status.set_label(f"{name} saved and verified. Backup kept." if backup
+                                  else f"{name} saved in this demo session.")
             if then:
                 then()
 
-        self.task(f"Saving slot {slot + 1}…", work, done)
+        self.task(f"Saving {profile_slot_label(slot)}…", work, done)
 
     def activate_slot(self, *_):
         device, slot = self.device, self.slot_menu.get_selected()
+        if slot not in SLOTS:
+            return
 
         def done(_):
             if self.demo:
@@ -547,6 +670,7 @@ class Station(Gtk.ApplicationWindow):
             title="Manage backups", transient_for=self, modal=True, default_width=540, default_height=380,
         )
         window.add_css_class("station")
+        window.add_css_class("station")
         content = box(True, 12, "stage")
         window.set_child(content)
         content.append(label("Controller profile backups", "section"))
@@ -572,12 +696,53 @@ class Station(Gtk.ApplicationWindow):
             if not backups:
                 entries.append(label("No profile backups yet.", "muted"))
             for path, pinned in backups:
+                name = backup_label(path) or path.stem
                 action = "Unpin" if pinned else "Pin"
                 pin = button(action, lambda _, backup=path, keep=not pinned: change_pin(backup, keep))
-                pin.update_property([Gtk.AccessibleProperty.LABEL], [f"{action} backup {path.name}"])
+                pin.update_property([Gtk.AccessibleProperty.LABEL], [f"{action} backup {name}"])
+                rename = button("Rename…", lambda _, backup=path: prompt_rename(backup))
+                rename.update_property([Gtk.AccessibleProperty.LABEL], [f"Rename backup {name}"])
                 delete = button("Delete…", lambda _, backup=path: confirm_delete(backup))
-                delete.update_property([Gtk.AccessibleProperty.LABEL], [f"Delete backup {path.name}"])
-                entries.append(row(path.name, pin, delete))
+                delete.update_property([Gtk.AccessibleProperty.LABEL], [f"Delete backup {name}"])
+                details = box(True, 2)
+                details.set_hexpand(True)
+                details.append(label(name))
+                if backup_label(path):
+                    details.append(label(path.stem.split("--", 1)[0], "muted"))
+                line = box(False, 8, "strip")
+                line.append(details)
+                for control in (pin, rename, delete):
+                    control.set_valign(Gtk.Align.CENTER)
+                    line.append(control)
+                entries.append(line)
+
+        def prompt_rename(path):
+            dialog = Gtk.Dialog(title="Rename backup", transient_for=window, modal=True)
+            dialog.add_css_class("station")
+            dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+            dialog.add_button("Rename", Gtk.ResponseType.ACCEPT).add_css_class("suggested-action")
+            dialog.set_default_response(Gtk.ResponseType.ACCEPT)
+            content = dialog.get_content_area()
+            content.set_spacing(8)
+            entry = Gtk.Entry(text=backup_label(path), placeholder_text="Backup name", activates_default=True)
+            content.append(entry)
+            content.append(label("Leave the name blank to restore the original filename.", "muted"))
+            error_label = label("", "error-text")
+            content.append(error_label)
+
+            def response(dialog, result):
+                if result == Gtk.ResponseType.ACCEPT:
+                    try:
+                        rename_backup(path, entry.get_text())
+                    except (OSError, ValueError) as error:
+                        error_label.set_label(str(error))
+                        return
+                    status.set_label("Backup renamed.")
+                    refresh()
+                dialog.destroy()
+
+            dialog.connect("response", response)
+            dialog.present()
 
         def change_pin(path, pinned):
             try:
@@ -629,7 +794,8 @@ class Station(Gtk.ApplicationWindow):
         if backups and backup_directory().is_dir():
             dialog.set_current_folder(Gio.File.new_for_path(str(backup_directory())))
         if saving:
-            dialog.set_current_name(f"direwolf-slot{self.loaded[1] + 1}.bin")
+            name = profile_slot_label(self.loaded[1]).lower().replace(" ", "-")
+            dialog.set_current_name(f"direwolf-{name}.bin")
 
         def response(chooser, result):
             try:
@@ -661,7 +827,7 @@ class Station(Gtk.ApplicationWindow):
             profile.data[225:227] = self.baseline[225:227]
             self.profile = profile
             self.form_errors.clear()
-            self.status.set_label(f"{path.name} loaded as a draft for slot {self.loaded[1] + 1}.")
+            self.status.set_label(f"{path.name} loaded as a draft for {profile_slot_label(self.loaded[1])}.")
             self.render_page()
 
         self.confirm_draft(
@@ -710,6 +876,7 @@ class Station(Gtk.ApplicationWindow):
             return True
         self.closed = True
         self.stop_input()
+        self.app_updates.close()
         self.executor.shutdown(wait=False)
         return False
 
@@ -741,7 +908,9 @@ class Station(Gtk.ApplicationWindow):
             self.rendered_page = name
             if name != "Overview":
                 titles = box(True, 4)
-                titles.append(label("PROFILE EDITOR" if name not in ("Device", "Input test") else "CONTROLLER", "eyebrow"))
+                if name != "Themes":
+                    titles.append(label("PROFILE EDITOR" if name not in ("Device", "Input test", "Guide")
+                                        else "CONTROLLER", "eyebrow"))
                 titles.append(label(name, "headline"))
                 titles.append(label(PAGE_DESCRIPTIONS[name], "muted"))
                 page.append(titles)
@@ -749,6 +918,10 @@ class Station(Gtk.ApplicationWindow):
                 self.overview(page)
             elif name == "Input test":
                 self.input_page(page)
+            elif name == "Guide":
+                self.guide_page(page)
+            elif name == "Themes":
+                self.themes_page(page)
             elif name == "Device":
                 self.device_page(page)
             elif name == "Gyro":
@@ -776,9 +949,9 @@ class Station(Gtk.ApplicationWindow):
         return (name == "Input test" and self.monitor_requested) or (name == "Buttons" and self.profile is not None)
 
     def sync_live_input(self):
-        if self.busy or getattr(self, "closed", False) or not self.device or not self.live_page():
+        if self.busy or getattr(self, "closed", False) or not (self.device or self.bluetooth_pad) or not self.live_page():
             return
-        if self.auto_paddles and not self.stream_running and not self.form_errors:
+        if self.device and self.auto_paddles and not self.stream_running and not self.form_errors:
             self.start_stream("paddles")
         elif self.joystick is None and (not self.stream_running or self.stream_online and not self.stream_stop.is_set()):
             if self.pages.get_visible_child_name() == "Input test":
@@ -827,12 +1000,15 @@ class Station(Gtk.ApplicationWindow):
         info = box(True, 8)
         info.set_hexpand(True)
         info.append(label("CONTROLLER OVERVIEW", "eyebrow"))
-        info.append(label("Direwolf 4", "headline"))
+        bluetooth = self.bluetooth_pad
+        info.append(label(bluetooth.product if bluetooth else "Direwolf 4", "headline"))
         identity = self.identities.get(self.device)
         state = (
             "Offline demo" if self.demo else
             f"{identity.connection_label} · Firmware {identity.firmware}" if identity else
             "Connected over USB XInput" if self.device else
+            f"{bluetooth.connection_label} · Open Input test. Connect through USB XInput to edit profiles."
+            if bluetooth else
             "DirectInput · Native mouse interface detected" if self.native_mouse else
             "Connect with a USB cable or 2.4 GHz receiver"
         )
@@ -847,33 +1023,14 @@ class Station(Gtk.ApplicationWindow):
 
         self.append_firmware_controls(page)
 
-        profiles = box(True, 10)
-        profiles.append(row("Onboard profiles", self.active_slot_refresh()) if self.device else
-                        label("Onboard profiles", "section"))
         settings = self.settings.get(self.device)
         quick_switch = settings.quick_switch if settings else None
-        slots = box(False, 9)
-        slots.set_homogeneous(True)
-        for slot in range(4):
-            tile_content = box(True, 6)
-            tile_content.append(label(f"Slot {slot + 1}", "section"))
-            if quick_switch:
-                tile_content.append(label(f"Fn + {'ABXY'[slot]}", "muted"))
-            editing = self.loaded == (self.device, slot)
-            active = self.active == slot and self.active_device == self.device
-            tile_content.append(label(
-                "Active · Editing" if active and editing else
-                "Active" if active else "Editing" if editing else "Load profile", "muted"
-            ))
-            tile = Gtk.Button(child=tile_content)
-            tile.add_css_class("panel")
-            tile.set_sensitive(self.demo or self.device is not None)
-            tile.connect("clicked", lambda _, index=slot: self.open_tile(index))
-            slots.append(tile)
-        profiles.append(slots)
+        self.profile_tiles(page, SLOTS, quick_switch)
         if quick_switch is False:
-            profiles.append(label("Enable Fast Swap Config in Device to switch slots from the controller.", "muted"))
-        page.append(profiles)
+            page.append(label("Enable Fast Swap Config in Device to switch slots from the controller.", "muted"))
+        self.profile_tiles(page, SWITCH_SLOTS, quick_switch)
+        page.append(label("Edit Switch slots over USB or the receiver. After saving, switch the controller to NS to use them.",
+                          "muted"))
         if self.profile:
             profile = self.profile
             details = box(True, 10, "panel")
@@ -888,13 +1045,36 @@ class Station(Gtk.ApplicationWindow):
         else:
             page.append(label("Load a slot to edit its button assignments, response curves, and macros.", "muted"))
 
+    def profile_tiles(self, page, bank, quick_switch):
+        title = "PC profiles" if bank == SLOTS else "Switch profiles"
+        page.append(row(title, self.active_slot_refresh()) if bank == SLOTS and self.device else label(title, "section"))
+        tiles = box(False, 9)
+        tiles.set_homogeneous(True)
+        for index, slot in enumerate(bank):
+            tile_content = box(True, 6)
+            tile_content.append(label(f"Slot {index + 1}", "section"))
+            if quick_switch:
+                tile_content.append(label(f"Fn + {'ABXY'[index]}", "muted"))
+            editing = self.loaded == (self.device, slot)
+            active = self.active == slot and self.active_device == self.device
+            tile_content.append(label(
+                "Active · Editing" if active and editing else
+                "Active" if active else "Editing" if editing else "Load profile", "muted"
+            ))
+            tile = Gtk.Button(child=tile_content)
+            tile.add_css_class("panel")
+            tile.set_sensitive(self.demo or self.device is not None)
+            tile.connect("clicked", lambda _, index=slot: self.open_tile(index))
+            tiles.append(tile)
+        page.append(tiles)
+
     def append_firmware_controls(self, page, *, show_version=False):
         if self.demo:
             return
         if self.device:
             identity = self.identities.get(self.device)
             title = f"Controller firmware · {identity.firmware}" if show_version and identity else "Controller firmware"
-            page.append(row(title, button("Check for updates…", self.check_firmware)))
+            page.append(row(title, button("Check for firmware updates…", self.check_firmware)))
         for port in firmware.pending_ports():
             page.append(row(f"Firmware recovery · USB {port}", button(
                 "Recover USB mode", lambda _, port=port: self.recover_firmware(port)
@@ -1116,6 +1296,7 @@ class Station(Gtk.ApplicationWindow):
         if isinstance(page, Gtk.FlowBox):
             card.set_size_request(270, -1)
         page.append(card)
+        return card
 
     def response_cards(self, page):
         cards = Gtk.FlowBox(
@@ -1127,6 +1308,13 @@ class Station(Gtk.ApplicationWindow):
 
     def sticks_page(self, page):
         data = self.profile.data
+        if self.loaded is not None:
+            slot = self.loaded[1]
+            use = ("Used in NS mode." if slot in SWITCH_SLOTS else
+                   "Used over USB XInput, 2.4 GHz and Bluetooth Xbox. NS mode uses Switch slots.")
+            page.append(label(f"{profile_slot_label(slot)} · {use}", "muted"))
+        page.append(label("The controller may keep square corners in Bluetooth Xbox and Switch mode "
+                          "even when Circular is saved.", "muted"))
         cards = self.response_cards(page)
         for side, title in enumerate(("Left stick", "Right stick")):
             start = 109 + side * 7
@@ -1235,6 +1423,7 @@ class Station(Gtk.ApplicationWindow):
         cards.append(card)
 
     def gyro_page(self, page):
+        editing_switch = self.loaded is not None and self.loaded[1] in SWITCH_SLOTS
         mouse = box(True, 8, "panel")
         mouse.append(label("XInput gyro mouse", "section"))
         mouse.append(label("The Direwolf 4 has three rotation axes and three acceleration axes. "
@@ -1250,13 +1439,21 @@ class Station(Gtk.ApplicationWindow):
         stop = button("Stop", lambda _: self.stop_stream())
         stop.set_sensitive(self.stream_kind == "gyro" and not self.stream_stop.is_set())
         mouse.append(row("", start, stop))
-        page.append(mouse)
+        if editing_switch:
+            self.gyro_label = None
+            page.append(label("These settings configure the Switch preset's onboard motion mapping. Use NS mode for native gyro.",
+                              "muted"))
+        else:
+            page.append(mouse)
         if not self.profile:
             return
         data = self.profile.data
         keys = {255: "None", **BUTTONS}
+        outputs = {0: "Off", 1: "Left stick", 2: "Right stick"}
+        if not editing_switch or data[137] == 3:
+            outputs[3] = "Mouse"
         fields = [
-            ("Output", choice({0: "Off", 1: "Left stick", 2: "Right stick", 3: "Mouse"}, data[137])),
+            ("Output", choice(outputs, data[137])),
             ("Activation button", choice(keys, data[138])),
             ("Activation mode", choice({0: "Toggle", 1: "Hold"}, data[139])),
             ("Dead zone", number(data[140], 127)), ("Horizontal sensitivity", number(data[141], 255)),
@@ -1264,7 +1461,12 @@ class Station(Gtk.ApplicationWindow):
             ("Motion mode", choice({0: "Aim", 1: "Steering"}, data[143])),
             ("Second activation button", choice(keys, data[144])),
         ]
-        self.form(page, "Motion mapping", fields, lambda *values: data.__setitem__(slice(137, 145), bytes(values)))
+        mapping = self.form(page, "Motion mapping", fields,
+                            lambda *values: data.__setitem__(slice(137, 145), bytes(values)))
+        mapping.append(label(
+            "On firmware 7.2.4.0 with Right stick output, M2 as the second activation button works only in Hold mode. "
+            "In Toggle mode, use the primary activation button.", "muted"
+        ))
         curve_labels = ("Start", "First point X", "First point Y", "Second point X", "Second point Y", "End")
 
         def apply_curve(start, x1, y1, x2, y2, end):
@@ -1472,11 +1674,12 @@ class Station(Gtk.ApplicationWindow):
         data[145], data[149], data[153] = enabled, left, right
 
     def test_vibration(self, left, right):
-        if not self.device or self.busy:
+        device = self.device or self.bluetooth_pad
+        if not device or self.busy:
             return
         self.stop_vibration()
         try:
-            self.vibration_pulse = pulse = VibrationPreview(self.device, virtual=self.stream_running)
+            self.vibration_pulse = pulse = VibrationPreview(device, virtual=self.stream_running)
             pulse.play(left, right, duration=250)
         except (DeviceError, OSError) as error:
             self.vibration_error(error)
@@ -1635,7 +1838,7 @@ class Station(Gtk.ApplicationWindow):
         device = self.device
         self.append_firmware_controls(page, show_version=True)
         if not device:
-            page.append(label("Connect a Direwolf 4 in USB XInput mode.", "muted"))
+            page.append(label("Connect a Direwolf 4 in USB XInput mode to edit device settings.", "muted"))
             return
         refresh = button("Refresh settings", lambda _: self.read_settings(device))
         refresh.set_sensitive(not self.stream_running)
@@ -1798,24 +2001,265 @@ class Station(Gtk.ApplicationWindow):
                   lambda: self.on_controller(device, lambda c: c.report_rate()), done)
 
     def input_page(self, page):
+        bluetooth = self.bluetooth_pad
         panel = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, min_children_per_line=1,
                             max_children_per_line=2, column_spacing=10, row_spacing=2)
         panel.add_css_class("panel")
         status_line = box(False, 8)
-        state = ("Starting monitor…" if self.monitor_requested else "Monitoring paused") if self.device else "Connect a Direwolf 4"
+        connected = self.device or bluetooth
+        state = ("Starting monitor…" if self.monitor_requested else "Monitoring paused") if connected else "Connect a controller"
         self.input_state = label(state, "muted")
         self.input_state.set_hexpand(True)
         self.input_start = button("Start monitoring", self.request_input, True)
         self.input_stop = button("Pause", self.pause_input)
-        self.input_start.set_sensitive(self.device is not None)
+        self.input_start.set_sensitive(connected is not None)
         self.input_stop.set_sensitive(False)
         status_line.append(self.input_state)
         status_line.append(self.input_start)
         status_line.append(self.input_stop)
         monitor = box(True, 4)
         monitor.append(status_line)
-        monitor.append(self.paddle_detection_controls())
         panel.append(monitor)
+        page.append(panel)
+        if bluetooth and bluetooth.mode == "switch":
+            motion = box(True, 6, "panel")
+            motion.append(label("Motion sensor · X, Y, Z", "section"))
+            self.input_motion = label("Start monitoring to see gyro and accelerometer readings.", "muted")
+            motion.append(self.input_motion)
+            page.append(motion)
+        elif bluetooth:
+            test = button("Test vibration", lambda _: self.test_vibration(50, 50))
+            monitor.append(row("Bluetooth Xbox", test))
+        else:
+            monitor.append(self.paddle_detection_controls())
+            self.usb_input_controls(page, panel)
+        self.input_dashboard = InputDashboard(digital_triggers=bool(bluetooth and bluetooth.mode == "switch"))
+        page.append(self.input_dashboard)
+
+    def guide_page(self, page):
+        page.append(label("Controller shortcuts", "section"))
+        page.append(label("Fn is the circle button. Home is the Flydigi logo. Select and Start are View and Menu in the app.",
+                          "muted"))
+        cards = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE,
+                            min_children_per_line=1, max_children_per_line=2, column_spacing=10, row_spacing=10)
+        page.append(cards)
+
+        def group(title, entries, note=""):
+            card = box(True, 3, "panel")
+            card.set_size_request(270, -1)
+            card.append(label(title, "section"))
+            if note:
+                description = label(note, "muted")
+                description.set_max_width_chars(38)
+                card.append(description)
+            for entry in entries:
+                card.append(shortcut(*entry))
+            cards.append(card)
+
+        group("Power and pairing", (
+            (("Home",), "Tap", "Wake or reconnect", "Uses the mode selected on the rear switch."),
+            (("Fn", "Home"), "Hold 5 s", "Start pairing", "Wait for rapid flashing. For 2.4 GHz, reinsert the receiver. "
+             "For BT or NS, select the pad in Linux Bluetooth settings."),
+        ))
+        group("Input modes", (
+            (("Fn", "D-pad →"), "Hold", "XInput", "White light. Use USB or the receiver to edit profiles in this app."),
+            (("Fn", "D-pad ←"), "Hold", "DirectInput", "Blue light. Exposes the controller's native mouse interface over USB."),
+            (("Fn", "D-pad ↑"), "Hold", "FlashPlay", "Android touch mapping through Flydigi Game Center in BT mode."),
+        ))
+        group("Profile slots", (
+            (("Fn", key), "Tap together", f"Activate slot {slot}", "")
+            for slot, key in enumerate("ABXY", 1)
+        ), "Enable Device → Fast Swap Config first. Use the printed face-button letters in every mode.")
+        group("Turbo and rear buttons", (
+            (("Turbo", "Button"), "Tap together", "Toggle rapid fire", "Then hold the assigned button for repeated presses."),
+            (("Turbo", "M1 / M2"), "Hold 1.5 s", "Record or clear a rear button", "Record one input for a remap or several "
+             "for a macro. Tap Turbo to finish. Finish an empty recording to clear the assignment."),
+        ), "Enable Device → Turbo Function first.")
+        group("Motion and maintenance", (
+            (("Fn",), "Tap", "Toggle the air mouse", "In DirectInput, M1 and M2 are left and right click."),
+            (("Select", "Start", "D-pad ↑"), "Hold 5 s", "Calibrate sticks, triggers and gyro", "Use long trigger travel and "
+             "leave the pad flat for the first five seconds. Circle each stick and fully press each trigger twice. "
+             "Repeat the shortcut to exit."),
+            (("Select", "Start", "Fn"), "Hold 5 s", "Factory reset", "Restores all onboard profiles and clears pairing. "
+             "Export any profiles you want to keep before resetting."),
+        ))
+        group("Keyboard shortcuts", (
+            (("Ctrl", "S"), "In the app", "Save to controller", "Writes the loaded profile. Use Make slot active to switch slots."),
+            (("Ctrl", "C"), "In the terminal", "Stop the gyro mouse command", "Use this after starting gyro-mouse from a terminal."),
+        ))
+
+        for title, entries in (
+            ("Connect and test", (
+                ("USB or 2.4 GHz", "Set the rear switch to the receiver position. Plug in the receiver or use a data cable, "
+                 "wake the pad, then select it in the app. Use XInput for profile and device settings."),
+                ("Bluetooth Switch", "Set the rear switch to NS and pair Pro Controller in Linux Bluetooth settings. "
+                 "Refresh devices and open Input test for buttons, sticks and all six motion axes."),
+                ("Bluetooth Xbox", "Set the rear switch to BT, select XInput, and pair Xbox Wireless Controller. "
+                 "Edit the shared PC presets over USB or the receiver."),
+            )),
+            ("Choose gyro output", (
+                ("Stick", "Choose Left stick or Right stick and save the active slot. Hold activates while you press the "
+                 "assigned button. Toggle switches gyro on or off."),
+                ("Mouse", "Save Mouse in the active XInput slot, then select Start gyro mouse before launching the game."),
+                ("Native motion", "Use Bluetooth Switch mode for games that read a Pro Controller's motion sensor. "
+                 "To edit an onboard Switch preset, connect in USB XInput, open a Switch slot in Overview, and save it. "
+                 "Move the rear switch to NS to use it."),
+            )),
+        ):
+            card = box(True, 8, "panel")
+            card.append(label(title, "section"))
+            for name, detail in entries:
+                card.append(label(name, "shortcut-title"))
+                card.append(label(detail, "muted"))
+            page.append(card)
+
+        for title, uri in (
+            ("Flydigi Direwolf 4 manual", "https://gamepadla.com/upload/manuals/flydigi-direwolf-4.pdf"),
+            ("Flydigi button combinations and calibration", "https://flydigi.info/flydigi-direwolf-4/"),
+        ):
+            manual = Gtk.LinkButton(uri=uri, label=title)
+            manual.set_halign(Gtk.Align.START)
+            page.append(manual)
+
+    def apply_theme(self):
+        palette = self.themes[self.theme]
+        self.styles.load_from_data((palette.css() + CSS).encode())
+        settings = Gtk.Settings.get_for_display(self.get_display())
+        if settings.find_property("gtk-interface-color-scheme") is not None:
+            scheme = Gtk.InterfaceColorScheme.DARK if palette.dark else Gtk.InterfaceColorScheme.LIGHT
+            settings.set_property("gtk-interface-color-scheme", scheme)
+        else:
+            settings.set_property("gtk-application-prefer-dark-theme", palette.dark)
+
+    def themes_page(self, page):
+        actions = box(False, 8)
+        actions.append(button("New custom theme…", lambda _: self.edit_theme(), True))
+        edit = button("Edit custom theme…", lambda _: self.edit_theme(self.theme))
+        edit.set_sensitive(self.theme not in THEMES)
+        actions.append(edit)
+        page.append(actions)
+        cards = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                            min_children_per_line=1, max_children_per_line=2, column_spacing=12, row_spacing=12)
+        page.append(cards)
+        group = None
+        for key, palette in self.themes.items():
+            preview = Gtk.DrawingArea(content_width=210, content_height=60, hexpand=True)
+            colors = (palette.base, palette.chrome, palette.surface, palette.overlay, palette.accent)
+
+            def draw(_, cr, width, height, swatches=colors):
+                for index, color in enumerate(swatches):
+                    rgba = Gdk.RGBA()
+                    rgba.parse(color)
+                    cr.set_source_rgb(rgba.red, rgba.green, rgba.blue)
+                    cr.rectangle(index * width / len(swatches), 0, width / len(swatches), height)
+                    cr.fill()
+
+            preview.set_draw_func(draw)
+            content = box(True, 10)
+            content.append(preview)
+            title = label(palette.name, "section")
+            title.set_max_width_chars(28)
+            content.append(title)
+            choice_button = Gtk.ToggleButton(child=content)
+            choice_button.add_css_class("panel")
+            choice_button.add_css_class("theme-choice")
+            choice_button.update_property([Gtk.AccessibleProperty.LABEL], [palette.name])
+            if group is not None:
+                choice_button.set_group(group)
+            else:
+                group = choice_button
+            choice_button.set_active(key == self.theme)
+            choice_button.connect("toggled", self.choose_theme, key, edit)
+            cards.append(choice_button)
+
+    def choose_theme(self, choice_button, key, edit):
+        if not choice_button.get_active() or key == self.theme:
+            return
+        try:
+            save_theme(key)
+        except (OSError, ValueError) as error:
+            self.status.set_label(f"Could not save the theme. {error}")
+            self.render_page()
+            return
+        self.theme = key
+        self.apply_theme()
+        edit.set_sensitive(key not in THEMES)
+
+    def edit_theme(self, key=None):
+        palette = self.themes[key or self.theme]
+        dialog = Gtk.Dialog(title="Edit custom theme" if key else "New custom theme", transient_for=self,
+                            modal=True, default_width=540)
+        dialog.add_css_class("station")
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Save and apply", Gtk.ResponseType.ACCEPT).add_css_class("accent")
+        dialog.set_default_response(Gtk.ResponseType.ACCEPT)
+        content = dialog.get_content_area()
+        form = box(True, 12, "stage")
+        content.append(form)
+        name = Gtk.Entry(text=palette.name if key else "", placeholder_text="Theme name", max_length=48,
+                         activates_default=True)
+        name.update_property([Gtk.AccessibleProperty.LABEL], ["Theme name"])
+        form.append(row("Name", name))
+        dark = Gtk.Switch(active=palette.dark, valign=Gtk.Align.CENTER)
+        dark.update_property([Gtk.AccessibleProperty.LABEL], ["Use dark GTK controls"])
+        form.append(row("Use dark GTK controls", dark))
+        grid = Gtk.Grid(column_homogeneous=True, column_spacing=16, row_spacing=8)
+        form.append(grid)
+        values = {}
+        roles = {
+            "base": "Window background", "chrome": "Header and sidebar", "surface": "Cards and buttons",
+            "overlay": "Selected controls", "border": "Borders", "text": "Primary text", "muted": "Secondary text",
+            "accent": "Accent and highlights", "on_accent": "Text on accent", "success": "Active input",
+            "warning": "Warnings", "error": "Errors",
+        }
+        for index, (role, title) in enumerate(roles.items()):
+            value = getattr(palette, role)
+            rgba = Gdk.RGBA()
+            rgba.parse(value)
+            picker = Gtk.ColorButton(rgba=rgba, use_alpha=False, title=title)
+            picker.update_property([Gtk.AccessibleProperty.LABEL], [f"Pick {title.lower()} color"])
+            field = Gtk.Entry(text=value, width_chars=8, max_length=7, activates_default=True)
+            field.update_property([Gtk.AccessibleProperty.LABEL], [f"{title} hex color"])
+            values[role] = field
+
+            def reflect_hex(entry, color_button):
+                color = Gdk.RGBA()
+                if HEX_COLOR.fullmatch(entry.get_text()) and color.parse(entry.get_text()):
+                    color_button.set_rgba(color)
+
+            def reflect_color(color_button, entry):
+                color = color_button.get_rgba()
+                entry.set_text("#{:02x}{:02x}{:02x}".format(*(round(value * 255) for value in
+                                                           (color.red, color.green, color.blue))))
+
+            field.connect("changed", reflect_hex, picker)
+            picker.connect("color-set", reflect_color, field)
+            grid.attach(row(title, field, picker), index % 2, index // 2, 1, 1)
+        feedback = label("", "error-text")
+        form.append(feedback)
+
+        def response(_, result):
+            if result == Gtk.ResponseType.ACCEPT:
+                try:
+                    theme = Theme(name.get_text(), dark.get_active(), **{
+                        role: field.get_text().strip() for role, field in values.items()
+                    })
+                    saved = save_custom_theme(theme, key)
+                    save_theme(saved)
+                except (OSError, ValueError) as error:
+                    feedback.set_label(str(error))
+                    return
+                self.themes = available_themes()
+                self.theme = saved
+                self.apply_theme()
+                self.render_page()
+                self.status.set_label("Custom theme saved.")
+            dialog.destroy()
+
+        dialog.connect("response", response)
+        dialog.present()
+
+    def usb_input_controls(self, page, panel):
         rate = self.stream_rate if self.stream_running else self.report_rate_result.get(self.device)
         self.input_rate = label(f"Measured · {rate} reports/s" if rate else "Measured · —", "muted")
         measure = button("Measure report rate", self.test_rate)
@@ -1828,7 +2272,6 @@ class Station(Gtk.ApplicationWindow):
         rate_line.append(rates)
         rate_line.append(measure)
         panel.append(rate_line)
-        page.append(panel)
         vibration = Gtk.Expander(label="Vibration", expanded=self.input_vibration_open)
         vibration.connect("notify::expanded", lambda expander, _: setattr(
             self, "input_vibration_open", expander.get_expanded()
@@ -1837,8 +2280,6 @@ class Station(Gtk.ApplicationWindow):
         self.vibration_controls(vibration_section, vibration)
         vibration.set_child(vibration_section)
         page.append(vibration)
-        self.input_dashboard = InputDashboard()
-        page.append(self.input_dashboard)
 
     def request_input(self, *_):
         self.monitor_requested = True
@@ -1854,22 +2295,35 @@ class Station(Gtk.ApplicationWindow):
         if self.pages.get_visible_child_name() != "Input test":
             return
         self.stop_input()
-        if self.busy or not self.device:
+        bluetooth = self.bluetooth_pad
+        if self.busy or not (self.device or bluetooth):
             self.input_state.set_label("Connect a controller and finish any running operation.")
             return
         if not self.open_input(self.input_dashboard.set_input, self.input_state.set_label, self.pause_monitor):
             return
+        if bluetooth and bluetooth.mode == "switch":
+            self.input_motion.set_label("No motion input node. Reconnect in Switch mode.")
+            if bluetooth.motion:
+                try:
+                    self.motion_sensor = SwitchMotion(bluetooth.motion)
+                except OSError:
+                    self.input_motion.set_label("Cannot open the motion sensor. Check input permissions.")
+                except DeviceError as error:
+                    self.input_motion.set_label(str(error))
+                else:
+                    self.input_motion.set_label("Move the controller to test the motion sensor.")
         state = {"gyro": "Gyro gamepad", "paddles": "M1/M2 detection", None: "Linux controller"}
-        self.input_state.set_label(f"Live · {state[self.stream_kind]}")
+        self.input_state.set_label(f"Live · {bluetooth.connection_label if bluetooth else state[self.stream_kind]}")
         self.input_state.add_css_class("live-indicator")
         self.input_start.set_sensitive(False)
         self.input_stop.set_sensitive(True)
 
     def open_input(self, show_input, show_error=None, paused=None):
-        if self.busy or not self.device:
+        device = self.device or self.bluetooth_pad
+        if self.busy or not device:
             return False
         try:
-            self.joystick = Joystick(self.device, virtual=self.stream_running)
+            self.joystick = Joystick(device, virtual=self.stream_running)
         except (DeviceError, OSError) as error:
             if show_error:
                 show_error(str(error))
@@ -1898,9 +2352,23 @@ class Station(Gtk.ApplicationWindow):
             if show_error:
                 show_error(str(error))
             return GLib.SOURCE_REMOVE
+        if self.motion_sensor:
+            try:
+                readout = self.motion_sensor.readout(monotonic())
+            except (DeviceError, OSError) as error:
+                self.motion_sensor.close()
+                self.motion_sensor = None
+                self.input_motion.set_label(str(error))
+            else:
+                if readout is not None and readout != self.input_motion.get_text():
+                    self.input_motion.set_label(readout)
         return GLib.SOURCE_CONTINUE
 
     def stop_input(self, *_):
+        if self.motion_sensor:
+            self.motion_sensor.close()
+            self.motion_sensor = None
+            self.input_motion.set_label("Start monitoring to see gyro and accelerometer readings.")
         if self.joystick:
             self.joystick.close()
             self.joystick = None
@@ -1912,7 +2380,7 @@ class Station(Gtk.ApplicationWindow):
     def pause_monitor(self):
         self.input_state.remove_css_class("live-indicator")
         self.input_state.set_label("Monitoring paused")
-        self.input_start.set_sensitive(self.device is not None)
+        self.input_start.set_sensitive(bool(self.device or self.bluetooth_pad))
         self.input_stop.set_sensitive(False)
 
 
@@ -1921,14 +2389,11 @@ def run(demo=False):
     app = Gtk.Application(application_id="org.flydigiconfig.FlydigiConfig", flags=Gio.ApplicationFlags.NON_UNIQUE)
 
     def activate(application):
-        styles = Gtk.CssProvider()
-        styles.load_from_data(CSS.encode())
         display = Gdk.Display.get_default()
         if display is None:
             print(f"{APP_NAME} needs an active graphical Linux session.")
             application.quit()
             return
-        Gtk.StyleContext.add_provider_for_display(display, styles, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Station(application, demo).present()
 
     app.connect("activate", activate)

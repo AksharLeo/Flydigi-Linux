@@ -119,7 +119,14 @@ class Profile:
             raise ValueError("Stick output points must be within 0–127.")
         offset = 109 + side * 7
         extra = 790 + side * 12
-        self.data[offset:offset + 7] = bytes((curve, center, x1, y1, x2, y2, 127))
+        points_bytes = bytes((curve, center, x1, y1, x2, y2))
+        shape = int(circular)
+        if (self.data[extra + 10] != shape and self.data[extra + 11] == edge
+                and self.data[offset:offset + 6] == points_bytes):
+            # Changing only the output shape must preserve the firmware's sampled curve.
+            self.data[extra + 10] = shape
+            return
+        self.data[offset:offset + 7] = points_bytes + b"\x7f"
         span = 100 - center - edge
         points = [(center, 0), (center + span*x1/127, 100*y1/127),
                   (center + span*x2/127, 100*y2/127), (100-edge, 100)]
@@ -131,7 +138,7 @@ class Profile:
                     return ay + (by-ay)*(x-ax)/(bx-ax)
             return 0
         samples = [50 + max(-50, min(100, int(output(i*12.5)))) for i in range(9)]
-        self.data[extra:extra + 12] = bytes((curve, *samples, int(circular), edge))
+        self.data[extra:extra + 12] = bytes((curve, *samples, shape, edge))
 
     def macros(self):
         area = self.data[230:768]

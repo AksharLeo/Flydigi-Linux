@@ -29,6 +29,7 @@ docker build -t flydigi-linux-appimage:bookworm "$src/packaging/appimage"
 docker run --rm --network none --user "$(id -u):$(id -g)" \
     --mount "type=bind,source=$src,target=/src,readonly" \
     --mount "type=bind,source=$stage,target=/out" flydigi-linux-appimage:bookworm
+printf '%s\n' "$version" > "$stage/Flydigi-Linux.AppDir/usr/share/flydigi-linux/flydigi_linux/_version"
 
 artifact="Flydigi-Linux-$version-x86_64.AppImage"
 archive="Flydigi-Linux-$version-x86_64.tar.gz"

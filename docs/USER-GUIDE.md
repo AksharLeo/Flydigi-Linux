@@ -63,30 +63,35 @@ Each slot keeps its five newest unpinned backups. Saving a backup removes older 
 
 Enable **Device → Fast Swap Config** to switch directly on the Direwolf 4, even with the app closed. Hold **Fn** and press **A** for slot 1, **B** for slot 2, **X** for slot 3, or **Y** for slot 4. Flydigi ships this shortcut off by default. Each slot stores its own profile. After switching on the controller, use **Read active slot** in Overview to update the active marker while keeping your current draft open. [Direwolf 4 user manual](https://gamepadla.com/upload/manuals/flydigi-direwolf-4.pdf)
 
+### Switch profiles
+
+Connect in USB XInput over a data cable or the 2.4 GHz receiver. Under **Overview → Switch profiles**, load a slot, edit it with the profile controls, and select **Save to controller**. The app backs up and verifies the Switch slot separately from the PC bank. To use it, move the rear switch to **NS**, reconnect, and use the controller's profile shortcut if Fast Swap Config is enabled. Regular Bluetooth **BT** mode uses the PC bank. Bluetooth Switch mode in Flydigi-Linux provides input and motion monitoring.
+
 **Restore defaults** stages factory defaults for the entire loaded profile, including button assignments, stick and trigger settings, gyro, vibration, and macros. It keeps the slot's saved name. Click **Save to controller** to apply the full profile with the normal backup and verification. **Revert draft** returns to the last saved version. Defaults are available for the FP4 variants covered by the Space Station 4.2.0.9 presets (132, 146, 147, 148).
 
 | Area | Implemented | Verification |
 | --- | --- | --- |
 | USB device identity | Model, firmware, estimated battery percentage and charging state, USB or receiver connection | Verified over cable and receiver |
 | PC profiles | Four independent slots, Fn + A/B/X/Y shortcut toggle, activate, edit name, export/import raw v3.1 profile, automatic backup and verified save | Shortcut setting and physical Fn + A/B/X/Y switching verified. A slot 3 save left the other three slots byte-for-byte intact |
+| Switch profiles | Four separate slots, edit over XInput, import/export, separate backups and verified save | A Switch slot 4 edit was read back on model 132, firmware 7.2.4.0, and the original Switch and PC profiles were verified after restoring |
 | Buttons | Gamepad remap and adjustable Turbo from 1 to 30 presses per second | All 18 hotspots exercised in GTK. All 30 rate settings acknowledged in device RAM |
-| Sticks | Draggable response graphs, inner/outer dead zones, presets, rectangular/circular output | Both profile curve representations update together. Physical response needs guided testing |
+| Sticks | Draggable response graphs, inner/outer dead zones, presets, rectangular/circular output | Independent tests observed Circular over USB and 2.4 GHz. Bluetooth Xbox and Switch may ignore the saved shape. [Direwolf 4 stick measurements](https://zamhomegamepad.blogspot.com/p/flydigi-direwolf-4.html) |
 | Triggers | Dead zone and full-output percentages, with an optional draggable response curve | Graph changes tested in GTK. Physical response needs guided testing |
 | Gyro | Onboard stick mapping and XInput gyro-to-mouse, activation, sensitivity and draggable response curve | Mouse movement and simultaneous virtual Xbox-style gamepad verified on receiver at the 1000 Hz setting |
 | Macros | Timed button/stick sequences, play once/hold/toggle and repeat delay | v3.1 codec exercised in tests. Direwolf 4 playback needs guided testing |
 | Vibration | Left/right grip strength, short tests, and independent continuous tests | Linux force feedback; motor response needs guided testing |
 | Device | Standby timer, 500/1000 Hz polling rate, physical Turbo shortcut, Dock Smart Sleep, joystick debounce, automatic calibration, and rebounce | Settings changed, read back, and restored on a Direwolf 4. Dock behavior requires a compatible dock |
-| Input test | Live stick plots, trigger meters, pressed-button indicators, and sampled USB report rate | Evdev axes opened. USB sample measured approximately 961 reports/s over the receiver |
+| Input test | Live stick plots, pressed-button indicators, USB report rate tests, Bluetooth Switch motion readings, and Bluetooth Xbox triggers and rumble test | USB sample measured approximately 961 reports/s over the receiver. SDL found both motion sensors in Switch mode and Linux accepted a rumble pulse in Xbox mode |
 
 ### Controller-wide settings
 
-Every setting on the **Device** page applies to all four onboard profiles. Settings are grouped into **Connection** for USB polling rate, **Power** for standby and Dock Smart Sleep, **Shortcuts** for Fast Swap Config and the physical Turbo button, and **Joystick processing** for debounce, rebounce, and automatic calibration. Apply changes on the Device page. The profile editor tabs use the loaded slot, and **Save to controller** writes that slot’s settings.
+The **Device** page edits controller-wide settings. Settings are grouped into **Connection** for USB polling rate, **Power** for standby and Dock Smart Sleep, **Shortcuts** for Fast Swap Config and the physical Turbo button, and **Joystick processing** for debounce, rebounce, and automatic calibration. Apply changes on the Device page. The profile editor tabs use the loaded slot, and **Save to controller** writes that slot’s settings.
 
 - **Turbo Function** in **Device** enables the physical shortcut. Hold **Turbo** and tap a supported button, then hold that button by itself for rapid fire. Repeat the shortcut to remove rapid fire from that button. With **Turbo Function** off, the shortcut does not assign rapid fire. Use **Buttons** to edit a profile’s per-button Turbo assignments and rates. The physical shortcut was tested with the app closed in both switch states. [Direwolf 4 user manual](https://gamepadla.com/upload/manuals/flydigi-direwolf-4.pdf)
-- **Joystick debounce**, **Rebounce algorithm**, and **Automatic calibration** apply across onboard profiles and run on the controller with the app closed. Debounce filters small fluctuations. Rebounce reduces opposite-direction input after you release a stick. Automatic calibration centers the sticks after about three seconds of stillness and requires joystick debounce. Flydigi also documents that stick-center compensation can prevent calibration. [Flydigi joystick settings guide](https://help.flydigi.com/docs/upa609to06zuigcg)
+- **Joystick debounce**, **Rebounce algorithm**, and **Automatic calibration** are controller-wide settings. Over the 2.4 GHz receiver, debounce reduced resting noise and calibration centered drifting axes after roughly three seconds with debounce enabled. In Switch mode, Rebounce reduced reverse input after release, while the resting Y offset persisted with calibration enabled and disabled. Bluetooth Xbox had less resting jitter and snapback with all three settings enabled, though the comparison changed them together. Flydigi documents that stick-center compensation can prevent calibration. [Hardware test notes](../RESEARCH.md#bluetooth-input-reports) · [Flydigi joystick settings guide](https://help.flydigi.com/docs/upa609to06zuigcg)
 - **Dock Smart Sleep** is for a compatible charging dock. The controller accepted and reported the setting. Physical sleep and wake have yet to be tested.
 
-Windows feature parity is incomplete. Outstanding work includes keyboard and mouse button remapping, macro recording from live inputs, guided stick/trigger/gyro calibration, raw motion telemetry, additional report-rate options, stick precision and center sensitivity, vendor sharing, and validating other connection modes.
+Windows feature parity is incomplete. Outstanding work includes keyboard and mouse button remapping, macro recording from live inputs, guided stick/trigger/gyro calibration, raw motion telemetry in XInput, additional report-rate options, stick precision and center sensitivity, and vendor sharing.
 
 ## Gyro mouse while playing
 
@@ -97,6 +102,10 @@ The current receiver was tested at its 1000 Hz setting. The mapper uses elapsed 
 Run just the mouse and gamepad bridge from a terminal with `/usr/bin/python3 -m flydigi_linux gyro-mouse`. Use **Ctrl+C** to stop it.
 
 ## Editors and input diagnostics
+
+Open **Guide** in the app for connection steps and controller shortcuts. To test Bluetooth Switch mode, unplug the USB cable or receiver, set the controller to **NS**, and pair it through Linux Bluetooth. If it does not appear, hold **Fn + Home** for five seconds until the light flashes rapidly. Home is the Flydigi logo. In the app, click **Refresh devices**, select **Bluetooth Switch**, and open **Input test**. Switch mode reports the triggers as pressed or released. Move the controller to see the gyro in degrees per second and the accelerometer in g. The app smooths the displayed readings to make resting jitter less visible. [Flydigi pairing guide](https://flydigi.info/flydigi-direwolf-4/)
+
+For regular Bluetooth, set the controller to **BT** and select XInput with **Fn + D-pad Right**. Pair **Xbox Wireless Controller** in Linux, then select **Bluetooth Xbox** in the app. **Input test** shows buttons, sticks and triggers, and offers a short vibration test. Native motion is available in Switch mode. Edit profiles and device settings through USB XInput or the 2.4 GHz receiver. [Flydigi mode guide](https://flydigi.info/flydigi-direwolf-4/)
 
 On the **Buttons** page, hover over a hotspot on the Direwolf 4 drawing to see its assignment, then click to edit it. The rear view contains M1, M2, and the trigger hotspots. The dropdown also supports keyboard selection. The artwork follows the Appearance page of [Flydigi's Direwolf 4 manual](https://shops.flydigi.com/pages/flydigi-user-manual).
 

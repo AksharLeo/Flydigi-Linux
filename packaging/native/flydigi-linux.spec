@@ -22,7 +22,7 @@ Configure profiles, button assignments, gyro and vibration for the Flydigi
 Direwolf 4 over a USB cable or the 2.4 GHz receiver in XInput mode.
 
 %install
-/usr/bin/python3 "%{project_root}/packaging/native/stage.py" "%{project_root}" "%{buildroot}"
+/usr/bin/python3 "%{project_root}/packaging/native/stage.py" "%{project_root}" "%{buildroot}" "%{version}"
 install -d "%{buildroot}%{_licensedir}/%{name}"
 mv "%{buildroot}%{_docdir}/%{name}/LICENSE" "%{buildroot}%{_licensedir}/%{name}/LICENSE"
 

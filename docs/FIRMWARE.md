@@ -11,9 +11,9 @@
 
 ## Check and install
 
-Open **Check for updates** in **Overview** or **Device**. The app queries Flydigi using the controller’s model and installed firmware. You can check over the 2.4 GHz receiver, then switch to wired USB to install. Linux installation currently supports **Direwolf 4 model 132, version 7.2.3.9 → 7.2.4.0**. Other firmware offers require a verified installation path.
+Open **Check for firmware updates** in **Overview** or **Device**. The app queries Flydigi using the controller’s model and installed firmware. You can check over the 2.4 GHz receiver, then switch to wired USB to install. Linux installation currently supports **Direwolf 4 model 132, version 7.2.3.9 → 7.2.4.0**. Other firmware offers require a verified installation path.
 
-Before entering update mode, the app verifies the official image against its known SHA-256 checksum and saves all four onboard profiles. During transfer, it checks each acknowledgment and stops on a missing acknowledgment or device error. After the update, it verifies the version reported over XInput. The app reports success only after reading back the target version.
+Before entering update mode, the app verifies the official image against its known SHA-256 checksum and backs up the four PC profiles. Export any Switch profiles you want to keep before updating. During transfer, it checks each acknowledgment and stops on a missing acknowledgment or device error. After the update, it verifies the version reported over XInput. The app reports success only after reading back the target version.
 
 ## Recover after an interruption
 
@@ -21,7 +21,7 @@ If the transfer fails, give Flydigi-Linux time to return the controller to XInpu
 
 Recovery returns a responsive controller to XInput and reports which firmware boots.
 
-- **7.2.3.9** — The previous firmware is working. You can keep using it or choose **Check for updates** to retry.
+- **7.2.3.9** — The previous firmware is working. You can keep using it or choose **Check for firmware updates** to retry.
 - **7.2.4.0** — The update took effect. You can resume using the controller.
 - **Still unresponsive over USB** — Follow Flydigi’s recovery guidance. [Flydigi update guidance](https://flydigiglobal.helplook.com/docs/Updates-Maintenance)
 

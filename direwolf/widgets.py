@@ -13,6 +13,11 @@ from .controller_art import FRONT, HEIGHT, REAR, WIDTH, draw
 from .profile import BUTTONS
 
 
+def plot_color(widget, cr, role, fallback):
+    found, color = widget.get_style_context().lookup_color(f"station_{role}")
+    cr.set_source_rgb(*(color.red, color.green, color.blue) if found else fallback)
+
+
 class CurveGraph(Gtk.DrawingArea):
     """A normalized, four-point response curve with fixed endpoint outputs."""
 
@@ -76,18 +81,18 @@ class CurveGraph(Gtk.DrawingArea):
 
     def draw_graph(self, _widget, cr, width, height):
         x, y, w, h = self.bounds(width, height)
-        cr.set_source_rgb(.075, .101, .159)
+        plot_color(self, cr, "base", (.075, .101, .159))
         cr.rectangle(x, y, w, h)
         cr.fill()
         cr.set_line_width(1)
-        cr.set_source_rgb(.19, .25, .36)
+        plot_color(self, cr, "border", (.19, .25, .36))
         for fraction in (0, .25, .5, .75, 1):
             cr.move_to(x + w*fraction, y)
             cr.line_to(x + w*fraction, y+h)
             cr.move_to(x, y + h*fraction)
             cr.line_to(x+w, y + h*fraction)
         cr.stroke()
-        cr.set_source_rgb(.36, .44, .57)
+        plot_color(self, cr, "muted", (.36, .44, .57))
         cr.set_dash([4, 5])
         cr.move_to(x, y+h)
         cr.line_to(x+w, y)
@@ -96,7 +101,7 @@ class CurveGraph(Gtk.DrawingArea):
 
         points = self.screen_points(width, height)
         cr.set_line_width(2.5)
-        cr.set_source_rgb(.60, .78, 1)
+        plot_color(self, cr, "accent", (.60, .78, 1))
         cr.move_to(x, y+h)
         for point in points:
             cr.line_to(*point)
@@ -104,16 +109,16 @@ class CurveGraph(Gtk.DrawingArea):
         cr.stroke()
         for index, ((px, py), (hx, hy)) in enumerate(zip(points, self.handles(width, height))):
             cr.set_line_width(1.2)
-            cr.set_source_rgb(.60, .78, 1)
+            plot_color(self, cr, "accent", (.60, .78, 1))
             cr.move_to(px, py)
             cr.line_to(hx, hy)
             cr.stroke()
             cr.arc(hx, hy, 5.5 if index in (0, 3) else 7, 0, 2*pi)
             cr.fill_preserve()
-            cr.set_source_rgb(.11, .17, .28)
+            plot_color(self, cr, "surface", (.11, .17, .28))
             cr.stroke()
 
-        cr.set_source_rgb(.73, .79, .89)
+        plot_color(self, cr, "muted", (.73, .79, .89))
         cr.set_font_size(10)
         cr.move_to(1, y+4)
         cr.show_text("100%")
@@ -292,9 +297,9 @@ class StickPosition(Gtk.DrawingArea):
         radius = min(width, height)/2 - 9
         cr.set_line_width(1)
         cr.arc(cx, cy, radius, 0, 2*pi)
-        cr.set_source_rgb(.075, .10, .16)
+        plot_color(self, cr, "base", (.075, .10, .16))
         cr.fill_preserve()
-        cr.set_source_rgb(.26, .34, .49)
+        plot_color(self, cr, "border", (.26, .34, .49))
         cr.stroke()
         cr.arc(cx, cy, radius/2, 0, 2*pi)
         cr.stroke()
@@ -303,7 +308,7 @@ class StickPosition(Gtk.DrawingArea):
         cr.move_to(cx, cy-radius)
         cr.line_to(cx, cy+radius)
         cr.stroke()
-        cr.set_source_rgb(.58, .77, 1)
+        plot_color(self, cr, "accent", (.58, .77, 1))
         cr.arc(cx + (2*self.x-1)*radius, cy + (2*self.y-1)*radius, 6, 0, 2*pi)
         cr.fill()
 
@@ -314,8 +319,9 @@ class InputDashboard(Gtk.Box):
     STICK_AXES = ("Left stick X", "Left stick Y", "Right stick X", "Right stick Y")
     TRIGGERS = ("Left trigger", "Right trigger")
 
-    def __init__(self):
+    def __init__(self, digital_triggers=False):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.digital_triggers = digital_triggers
         self.sticks = []
         self.meters = {}
 
@@ -342,10 +348,10 @@ class InputDashboard(Gtk.Box):
             analog.append(card)
             self.sticks.append((drawing, values))
 
-        triggers = self.panel("Trigger travel")
+        triggers = self.panel("Trigger buttons" if digital_triggers else "Trigger travel")
         for name in self.TRIGGERS:
             meter = Gtk.LevelBar(min_value=0, max_value=1, hexpand=True)
-            readout = Gtk.Label(label="0%", xalign=1)
+            readout = Gtk.Label(label="Released" if digital_triggers else "0%", xalign=1)
             readout.add_css_class("live-values")
             heading = Gtk.Box(spacing=6)
             title = Gtk.Label(label=name, xalign=0, hexpand=True)
@@ -377,6 +383,11 @@ class InputDashboard(Gtk.Box):
             graph.set_position(x, y)
             label.set_label(f"X {round(200*x-100):+d}%   Y {round(200*y-100):+d}%")
         for name, (meter, caption) in self.meters.items():
-            value = state.axes.get(name, 0)
+            if self.digital_triggers:
+                key = "LT" if name == "Left trigger" else "RT"
+                value = int(key in pressed)
+                caption.set_label("Pressed" if value else "Released")
+            else:
+                value = state.axes.get(name, 0)
+                caption.set_label(f"{round(value*100)}%")
             meter.set_value(value)
-            caption.set_label(f"{round(value*100)}%")

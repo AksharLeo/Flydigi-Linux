@@ -8,7 +8,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-from flydigi_linux import APP_NAME
+from flydigi_linux import APP_NAME, APP_VERSION
 
 from direwolf.firmware import INSTALL_WARNING
 from direwolf.protocol import Controller
@@ -17,6 +17,7 @@ from direwolf.usb import DeviceError, USB, discover
 
 def main():
     parser = argparse.ArgumentParser(prog="flydigi-linux", description=f"{APP_NAME}. Current device support: Direwolf 4.")
+    parser.add_argument("--version", action="version", version=f"{APP_NAME} {APP_VERSION or 'development'}")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("gui", help="open the GTK desktop app")
     commands.add_parser("demo", help="open the app with an offline sample profile")

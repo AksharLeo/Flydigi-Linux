@@ -40,6 +40,15 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(profile.data[799:802], bytes((150, 1, 20)))
         self.assertEqual(profile.data[802:814], sample_profile().data[802:814])
 
+    def test_shape_change_preserves_both_existing_curve_representations(self):
+        profile = sample_profile()
+        profile.data[115] = 120
+        profile.data[792] = 61
+        before = bytearray(profile.data)
+        profile.set_stick(0, 0, 0, 64, 64, 127, 127, 0, 0)
+        before[800] = 0
+        self.assertEqual(profile.data, before)
+
     def test_macro_round_trip_and_removal_preserve_other_macro(self):
         profile = sample_profile()
         first = Macro(18, 2, (Action(0, 4, 1), Action(50, 4, 0)), 80)

@@ -12,7 +12,7 @@ from stage import install, stage
 
 def build_deb(source, output, version, work):
     root = work / "deb"
-    stage(source, root)
+    stage(source, root, version)
     notice = root / "usr/share/doc/flydigi-linux/copyright"
     notice.write_text(
         "Flydigi-Linux is licensed under GPL-3.0-only.\n\n"

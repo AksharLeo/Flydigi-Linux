@@ -12,11 +12,12 @@ def install(source, destination, mode=0o644):
     destination.chmod(mode)
 
 
-def stage(source, root):
+def stage(source, root, version):
     share = root / "usr/share"
     for package in ("direwolf", "flydigi_linux"):
         for module in (source / package).glob("*.py"):
             install(module, share / "flydigi-linux" / package / module.name)
+    (share / "flydigi-linux/flydigi_linux/_version").write_text(f"{version}\n")
     install(source / "packaging/native/flydigi-linux", root / "usr/bin/flydigi-linux", 0o755)
     assets = source / "packaging/appimage"
     desktop = share / "applications/org.flydigiconfig.FlydigiConfig.desktop"
@@ -31,4 +32,4 @@ def stage(source, root):
 
 
 if __name__ == "__main__":
-    stage(*map(Path, sys.argv[1:]))
+    stage(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])

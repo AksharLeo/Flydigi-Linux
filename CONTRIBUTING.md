@@ -33,6 +33,8 @@ cd dist
 
 The AppImage and portable archive include runtime license notices and a Debian package and source-version manifest in `usr/share/licenses/`. The corresponding Debian sources are available from the [Debian source archive](https://sources.debian.org/). The native packages pull their runtime dependencies from the distribution's package manager.
 
+Publish the AppImage under the filename produced by the build script, for example `Flydigi-Linux-0.4.0-x86_64.AppImage` on tag `v0.4.0`. The application updater matches that name and uses the SHA-256 digest published for the asset by GitHub. Package builds embed the release version and expose it through `--version`.
+
 ## Code layout
 
 - `flydigi_linux/` is the public launcher and holds the app name.

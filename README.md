@@ -2,7 +2,7 @@
 
 Configure your **Flydigi Direwolf 4 on Linux** with a native GTK 4 app. Edit onboard profiles, remap buttons, tune sticks and triggers, use gyro mouse, and test inputs.
 
-Tested on Direwolf 4 model **132** over USB and the 2.4 GHz receiver in **XInput** mode. Other models and Bluetooth configuration are pending.
+Tested on Direwolf 4 model **132** over USB and the 2.4 GHz receiver in **XInput** mode. Edit both PC and Switch presets through XInput. **Input test** also monitors Bluetooth **Switch** motion input and Bluetooth **Xbox** buttons, sticks and triggers.
 
 ## Install
 
@@ -19,16 +19,22 @@ Native packages install the udev rules. Reconnect the controller after installat
 
 With a native package, run `flydigi-linux demo` to try the app without hardware.
 
-Use **Manage backups** to pin profiles you want to keep. Each slot keeps its five newest unpinned backups. [User guide](docs/USER-GUIDE.md) · [Build and test instructions](CONTRIBUTING.md)
+Open **Guide** for connection steps, gyro modes and controller shortcuts. **Themes** starts with neutral Dark and also includes Slate, Catppuccin Mocha, AMOLED and Light. Choose **New custom theme** to build a palette from the active theme.
+
+Use **Manage backups** to rename or pin profiles you want to keep. Each slot keeps its five newest unpinned backups. [User guide](docs/USER-GUIDE.md) · [Build and test instructions](CONTRIBUTING.md)
+
+## Application updates
+
+Open **Updates** in the title bar to check for a new release or turn automatic checks on or off. A writable AppImage can install updates in place after verifying GitHub's SHA-256 digest. Automatic installation is optional. Reopen the AppImage to use the new version. For Debian, RPM and portable builds, use the GitHub Releases link in the update window to get the matching package.
 
 ## Firmware updates
 
-Open **Check for updates** in **Overview** or **Device**. Installation requires a direct USB data cable and is verified for model **132**, from **7.2.3.9** to **7.2.4.0**. Save any profile edits first. The updater backs up all four onboard profiles before flashing.
+Open **Check for firmware updates** in **Overview** or **Device**. Installation requires a direct USB data cable and is verified for model **132**, from **7.2.3.9** to **7.2.4.0**. Save any profile edits first. The updater backs up the four PC profiles before flashing.
 
 > [!WARNING]
 > An interrupted update can leave the controller unresponsive. Automatic firmware rollback is unavailable. Charge the controller to at least 40% and keep the cable connected, the computer awake and on stable power, and the updater open until verification finishes.
 
-If recovery is pending after an interruption, reconnect the same controller to the same USB port and choose **Recover USB mode** in **Overview** or **Device**. If it still boots the old firmware, choose **Check for updates** to retry. [Firmware guide and packaged app commands](docs/FIRMWARE.md)
+If recovery is pending after an interruption, reconnect the same controller to the same USB port and choose **Recover USB mode** in **Overview** or **Device**. If it still boots the old firmware, choose **Check for firmware updates** to retry. [Firmware guide and packaged app commands](docs/FIRMWARE.md)
 
 ## References
 

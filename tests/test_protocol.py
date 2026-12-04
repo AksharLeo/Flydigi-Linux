@@ -18,12 +18,15 @@ class FakeUSB:
     def __init__(self):
         self.queue = deque()
         self.slots = []
-        for index in range(4):
+        for index in range(8):
             profile = sample_profile()
             profile.title = f"Slot {index + 1}"
             self.slots.append(bytes(profile.data))
         self.active = 0
+        self.cursor = 0
         self.memory = bytearray(self.slots[0])
+        self.switch_target = None
+        self.switch_transfer = None
         self.query = 0
         self.start = 0
         self.pending = False
@@ -43,25 +46,39 @@ class FakeUSB:
         self.history.append(command)
         data = packet[2:14]
         if command == 0x10:
-            self.reply(command, bytes((132, 0, 0, 0, 0, 0x39, 0x72, 1, 2, 0, 6, self.active)))
+            self.reply(command, bytes((132, 0, 0, 0, 0, 0x39, 0x72, 1, 2, 0, 6, self.cursor)))
         elif command == 0x20:
-            self.reply(command, bytes((self.active,)))
+            self.reply(command, bytes((self.cursor,)))
         elif command == 0x21:
-            assert data[0] == self.active
+            self.cursor = data[0]
+            if self.cursor < 4:
+                assert self.cursor == self.active
+            profile = self.memory if self.cursor == self.active else self.slots[self.cursor]
             self.query += 1
             for index in range(84):
                 if index != self.query % 84:
-                    self.reply(0x22, bytes((index,)) + self.memory[index * 10:index * 10 + 10])
+                    self.reply(0x22, bytes((index,)) + profile[index * 10:index * 10 + 10])
             # A read during a pending write can invalidate the commit.
             self.pending = False
         elif command == 0x23:
             self.start = data[0]
             self.reply(command, b"\0")
+        elif command == 0x25:
+            assert data[:2] == b"\x54\xa0" and 4 <= data[2] < 8
+            self.switch_target = self.cursor = data[2]
+            self.switch_transfer = bytearray(840)
+            self.reply(command, b"\0")
         elif command == 0x24:
             relative = data[11]
-            index = self.start + relative
-            self.memory[index * 10:index * 10 + 10] = data[:10]
-            self.pending = True
+            if self.switch_transfer is not None:
+                self.switch_transfer[relative * 10:relative * 10 + 10] = data[:10]
+                if relative == 83:
+                    self.slots[self.switch_target] = bytes(self.switch_transfer)
+                    self.switch_transfer = None
+            else:
+                index = self.start + relative
+                self.memory[index * 10:index * 10 + 10] = data[:10]
+                self.pending = True
             self.reply(command, bytes((relative + 1,)) + data[:10])
         elif command == 0x50 and data[0] == 2:
             assert data[1] == self.active
@@ -73,7 +90,7 @@ class FakeUSB:
             if self.commit_ack:
                 self.reply(command, b"\x03\x01")
         elif command == 0x50 and data[0] == 5:
-            self.active = data[1]
+            self.active = self.cursor = data[1]
             self.memory = bytearray(self.slots[self.active])
             self.reply(command, b"\x05\x01")
         elif command == 0x50 and data[0] == 7:
@@ -97,7 +114,7 @@ class ProtocolTests(TestCase):
         self.controller = Controller(self.usb)
 
     def test_configuration_is_reassembled_and_original_slot_restored(self):
-        self.assertEqual([self.controller.inspect_profile(slot) for slot in range(4)], self.usb.slots)
+        self.assertEqual([self.controller.inspect_profile(slot) for slot in range(4)], self.usb.slots[:4])
         self.assertEqual(self.usb.active, 0)
         self.assertGreaterEqual(self.usb.query, 2)
 
@@ -116,6 +133,22 @@ class ProtocolTests(TestCase):
         ):
             self.assertEqual(self.controller.inspect_profile(2), self.usb.slots[2])
         self.assertEqual(self.usb.active, 0)
+
+    def test_switch_save_transfers_only_switch_slot_and_restores_pc_cursor(self):
+        before = self.usb.slots.copy()
+        loaded = self.controller.inspect_profile(7)
+        self.assertEqual(loaded, before[7])
+        self.assertEqual(self.controller.active_slot(), 0)
+        modified = Profile(loaded)
+        modified.title = "NS test"
+        backup = []
+        saved = self.controller.save_profile(7, loaded, bytes(modified.data), backup.append)
+        self.assertEqual(saved, bytes(modified.data))
+        self.assertEqual(self.usb.slots, before[:7] + [saved])
+        self.assertEqual(backup, [loaded])
+        self.assertEqual(self.controller.active_slot(), 0)
+        self.assertEqual(self.usb.history.count(0x25), 1)
+        self.assertNotIn(0x23, self.usb.history)
 
     def test_save_commits_acked_parcels_without_intervening_read(self):
         before = self.usb.slots[2]
@@ -175,7 +208,7 @@ class ProtocolTests(TestCase):
 
         before = self.usb.slots[2]
         with patch.object(self.usb, "read", side_effect=drop_parcels):
-            with self.assertRaisesRegex(IncompleteProfile, "Slot 3 returned"):
+            with self.assertRaisesRegex(IncompleteProfile, "PC slot 3 returned"):
                 self.controller.save_profile(2, before, before, lambda _: self.fail())
         self.assertNotIn(0x23, self.usb.history)
         self.assertEqual(self.usb.active, 0)

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Legacy XInput command framing and onboard profile transactions."""
 
+from contextlib import suppress
 from dataclasses import dataclass
 from itertools import groupby
 from random import randrange
@@ -18,10 +19,16 @@ class ReplyTimeout(DeviceError):
 
 MODELS = {132, 146, 147, 148, 151}
 SLOTS = range(4)
+SWITCH_SLOTS = range(len(SLOTS), 2 * len(SLOTS))
+PROFILE_SLOTS = range(SWITCH_SLOTS.stop)
 REPORT_RATES = {1: 1000, 2: 500}
 STANDBY_MINUTES = (1, 5, 10, 15, 30, 60, 120, 180)
 MAX_PARCELS = 128
 PROFILE_READ_SECONDS = 4.5
+
+
+def profile_slot_label(slot):
+    return f"Switch slot {slot - SWITCH_SLOTS.start + 1}" if slot in SWITCH_SLOTS else f"PC slot {slot + 1}"
 
 # Reply offset, enabled value, and write command before its value byte.
 HARDWARE_TOGGLES = {
@@ -154,34 +161,44 @@ class Controller:
             raise ValueError("Choose an onboard PC slot from 1 to 4.")
 
     def active_slot(self):
+        slot = self._profile_cursor()
+        if slot not in SLOTS:
+            raise DeviceError("The controller is reporting a Switch slot. Make a PC slot active and try again.")
+        return slot
+
+    def _profile_cursor(self):
         self._require_identity()
         self._send(0x20)
         try:
-            return self._expect((0x20,), lambda data: bool(data) and data[0] in SLOTS, seconds=0.35)[0]
+            return self._expect((0x20,), lambda data: bool(data) and data[0] in PROFILE_SLOTS, seconds=0.35)[0]
         except ReplyTimeout:
             self._send(0x10, randrange(256))
             return self._expect(
-                (0x10,), lambda data: len(data) > 11 and data[0] == self.identity.model and data[11] in SLOTS
+                (0x10,), lambda data: len(data) > 11 and data[0] == self.identity.model and data[11] in PROFILE_SLOTS
             )[11]
 
     def select_slot(self, slot):
         self._validate_slot(slot)
-        if self.active_slot() == slot:
-            return
+        with suppress(ReplyTimeout):
+            if self._profile_cursor() == slot:
+                return
         self._send(0x50, 5, slot)
         try:
             self._expect((0x50,), lambda data: data[:2] == b"\x05\x01", seconds=0.8)
         except ReplyTimeout:
             pass  # The receiver may suppress an identical acknowledgement.
         for _ in range(3):
-            if self.active_slot() == slot:
-                sleep(0.35)
-                return
+            with suppress(ReplyTimeout):
+                if self._profile_cursor() == slot:
+                    sleep(0.35)
+                    return
             sleep(0.2)
         raise DeviceError(f"Could not activate slot {slot + 1}.")
 
     def inspect_profile(self, slot):
         original = self.active_slot()
+        if slot in SWITCH_SLOTS:
+            return self.reload_profile(slot, original)
         try:
             self.select_slot(slot)
             return self.read_profile(slot)
@@ -190,7 +207,8 @@ class Controller:
                 self.select_slot(original)
 
     def read_profile(self, slot):
-        self._validate_slot(slot)
+        if slot not in PROFILE_SLOTS:
+            raise ValueError("Choose a PC or Switch profile slot from 1 to 4.")
         self._require_identity()
         parcels = {}
         declared = None
@@ -199,7 +217,8 @@ class Controller:
             if attempt:
                 # Receiving can drop parcels over the radio. Interleave a
                 # status query to keep firmware from suppressing the request.
-                self.active_slot()
+                with suppress(ReplyTimeout):
+                    self._profile_cursor()
             self._send(0x21, slot)
             # The receiver can deliver parcels only once every ~30 ms.
             for command, data in self._responses(PROFILE_READ_SECONDS):
@@ -225,7 +244,7 @@ class Controller:
             if declared is not None and set(parcels) == set(range(declared)):
                 return b"".join(parcels[i] for i in range(declared))
         raise IncompleteProfile(
-            f"Slot {slot + 1} returned {len(parcels)} of {declared or 'an unknown number of'} profile parcels."
+            f"{profile_slot_label(slot)} returned {len(parcels)} of {declared or 'an unknown number of'} profile parcels."
         )
 
     def _write_parcels(self, slot, before, after):
@@ -239,7 +258,36 @@ class Controller:
                 self._send(0x24, *parcel, 0xA0, relative)
                 self._expect((0x24,), lambda data: data[:11] == bytes((relative + 1,)) + parcel)
 
+    def _write_switch_profile(self, slot, profile):
+        # Switch slots accept a full mapping transfer and save it without the PC flash command.
+        for attempt in range(4):
+            self._send(0x25, len(profile) // 10, 0xA0, slot)
+            try:
+                self._expect((0x25, 0x23), lambda data: bool(data) and data[0] == 0)
+                break
+            except ReplyTimeout:
+                if attempt == 3:
+                    raise
+                self.identify()
+        for index in range(len(profile) // 10):
+            parcel = profile[index * 10:(index + 1) * 10]
+            expected = bytes((index + 1,)) + parcel
+            for attempt in range(3):
+                self._send(0x24, *parcel, 0xA0, index)
+                try:
+                    self._expect((0x24,), lambda data: data[:11] == expected, seconds=0.6)
+                    break
+                except ReplyTimeout:
+                    if attempt == 2:
+                        raise
+
     def reload_profile(self, slot, original):
+        if slot in SWITCH_SLOTS:
+            try:
+                return self.read_profile(slot)
+            finally:
+                # The firmware's reported cursor follows the last bank read.
+                self.select_slot(original)
         try:
             if self.active_slot() == slot:
                 self.select_slot((slot + 1) % 4)
@@ -250,12 +298,15 @@ class Controller:
                 self.select_slot(original)
 
     def save_profile(self, slot, before, after, backup, progress=lambda _: None):
-        self._validate_slot(slot)
+        if slot not in PROFILE_SLOTS:
+            raise ValueError("Choose a PC or Switch profile slot from 1 to 4.")
         if (len(before) != 840 or len(after) != 840
                 or before[:3] != b"\x01\x03\x54" or before[:3] != after[:3]
                 or before[225:227] != after[225:227]):
             raise ValueError("Save requires a matching Direwolf 4 profile and its original revision.")
         original = self.active_slot()
+        if slot in SWITCH_SLOTS:
+            return self._save_switch_profile(slot, original, before, after, backup, progress)
         backup_path = None
         revision = None
         try:
@@ -303,6 +354,24 @@ class Controller:
                 raise DeviceError(f"{error} Could not restore active slot {original + 1}.") from error
             raise
         return verify_saved(before, after, revision, saved, backup_path)
+
+    def _save_switch_profile(self, slot, original, before, after, backup, progress):
+        progress("Checking the Switch profile…")
+        if self.reload_profile(slot, original) != before:
+            raise DeviceError("The onboard profile changed. Export your edits, then reload the slot.")
+        if before == after:
+            return before
+        progress("Backing up the original Switch profile…")
+        backup_path = backup(before)
+        try:
+            progress("Writing the Switch profile…")
+            self._write_switch_profile(slot, after)
+            sleep(0.6)
+            progress("Reloading the Switch slot to verify the save…")
+            saved = self.reload_profile(slot, original)
+        except (DeviceError, OSError) as error:
+            raise InterruptedSave(original, None, backup_path, error) from error
+        return verify_saved(before, after, None, saved, backup_path, switch=True)
 
     def hardware_settings(self):
         self._require_identity()
@@ -355,8 +424,9 @@ class InterruptedSave(DeviceError):
         self.backup = backup
 
 
-def verify_saved(before, after, revision, saved, backup):
-    if revision is not None and saved == after[:225] + revision + after[227:]:
+def verify_saved(before, after, revision, saved, backup, *, switch=False):
+    expected = after if switch else after[:225] + revision + after[227:] if revision is not None else None
+    if saved == expected:
         return saved
     location = f" Backup: {backup}." if backup else ""
     if saved == before:
@@ -388,10 +458,11 @@ def save_onboard(device, model, hardware_id, slot, before, after, backup, progre
                     saved = controller.reload_profile(slot, interrupted.original)
             except DeviceError:
                 continue
-            return candidate, verify_saved(before, after, interrupted.revision, saved, interrupted.backup)
+            return candidate, verify_saved(before, after, interrupted.revision, saved, interrupted.backup,
+                                           switch=slot in SWITCH_SLOTS)
         location = f" Backup: {interrupted.backup}." if interrupted.backup else ""
         raise DeviceError(
-            f"Couldn't verify slot {slot + 1} after reconnecting. Your edits are still available to export."
+            f"Couldn't verify {profile_slot_label(slot)} after reconnecting. Your edits are still available to export."
             + location
         ) from interrupted
 
