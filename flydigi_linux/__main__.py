@@ -107,10 +107,12 @@ def main():
             identity = controller.identify()
             if args.command == "probe":
                 info = asdict(identity)
+                info["battery_level"] = identity.battery_level
                 info["battery_percent_estimate"] = identity.battery_percent
                 info["battery_charging"] = identity.battery_charging
                 info["battery_full"] = identity.battery_full
                 info["battery_likely_full"] = identity.battery_likely_full
+                info["battery_low"] = identity.battery_low
                 try:
                     info["active_slot"] = controller.active_slot() + 1
                 except DeviceError as error:

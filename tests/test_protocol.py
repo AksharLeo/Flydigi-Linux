@@ -252,17 +252,23 @@ class ProtocolTests(TestCase):
 
     def test_battery_estimate_distinguishes_charge_and_unknown(self):
         cases = (
-            (0, 0, False, "≈0%"),
-            (3, 60, False, "≈60%"),
+            (0, 0, False, "Critical (0/5 bars)"),
+            (1, 20, False, "Low (1/5 bars)"),
+            (2, 40, False, "2/5 bars"),
+            (3, 60, False, "3/5 bars"),
             (4, 80, False, "High (4/5 bars)"),
             (5, 100, False, "Full (100%)"),
             (6, None, True, "Charging"),
-            (0x12, 40, True, "Charging (≈40%)"),
+            (0x10, 0, True, "Charging (0/5 bars)"),
+            (0x11, 20, True, "Charging (1/5 bars)"),
+            (0x12, 40, True, "Charging (2/5 bars)"),
+            (0x13, 60, True, "Charging (3/5 bars)"),
             (0x14, 80, True, "Charging (4/5 bars)"),
-            (0x15, 100, True, "Charging (≈100%)"),
+            (0x15, 100, True, "Charging (5/5 bars)"),
             (0x24, 100, False, "Full (100%)"),
             (0x25, 100, False, "Full (100%)"),
             (0x1F, None, True, "Charging"),
+            (0x31, None, False, "Unknown"),
             (0xFF, None, False, "Unknown"),
         )
         for raw, percent, charging, label in cases:
@@ -271,13 +277,17 @@ class ProtocolTests(TestCase):
                 self.assertEqual(identity.battery_percent, percent)
                 self.assertEqual(identity.battery_charging, charging)
                 self.assertEqual(identity.battery_full, raw in (5, 0x24, 0x25))
+                self.assertEqual(identity.battery_low, raw in (0, 1))
                 self.assertEqual(identity.battery_label, label)
 
-    def test_wired_four_bars_with_charging_stopped_is_likely_full(self):
-        identity = Identity(132, "7.2.3.9", 0x04, 1, 6)
+    def test_wired_four_bars_with_charging_stopped_is_displayed_as_full(self):
+        identity = Identity(132, "7.2.4.0", 0x04, 1, 6)
+        self.assertTrue(identity.battery_full)
         self.assertTrue(identity.battery_likely_full)
-        self.assertFalse(identity.battery_full)
-        self.assertEqual(identity.battery_percent, 80)
-        self.assertEqual(identity.battery_label, "Likely full (4/5 bars)")
-        self.assertFalse(Identity(132, "7.2.3.9", 0x14, 1, 6).battery_likely_full)
-        self.assertFalse(Identity(132, "7.2.3.9", 0x04, 0, 6).battery_likely_full)
+        self.assertEqual(identity.battery_level, 4)
+        self.assertEqual(identity.battery_percent, 100)
+        self.assertEqual(identity.battery_label, "Full (100%)")
+
+        charging = Identity(132, "7.2.4.0", 0x14, 1, 6)
+        self.assertFalse(charging.battery_full)
+        self.assertEqual(charging.battery_label, "Charging (4/5 bars)")

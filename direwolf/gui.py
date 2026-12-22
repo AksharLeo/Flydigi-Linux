@@ -65,6 +65,9 @@ CSS = """
 .station .live-indicator { color: @station_success; font-weight: 750; }
 .station .live-values { font-variant-numeric: tabular-nums; color: @station_muted; }
 .station .battery levelbar block.filled { background-color: @station_success; border-color: @station_success; }
+.station .battery.full label.battery-status { color: @station_success; }
+.station .battery.low label.battery-status { color: @station_error; }
+.station .battery.low levelbar block.filled { background-color: @station_error; border-color: @station_error; }
 .station .battery button { min-height: 21px; min-width: 21px; padding: 0 3px; }
 .station .eyebrow { color: @station_muted; font-size: 10px; font-weight: 750; letter-spacing: 1px; }
 .station .headline { font-size: 29px; font-weight: 800; }
@@ -313,20 +316,21 @@ class Station(Gtk.ApplicationWindow):
         refresh.connect("clicked", self.refresh)
         controls.append(refresh)
         rail.append(controls)
-        battery = box(True, 4, "battery")
+        self.battery_panel = box(True, 4, "battery")
         self.battery_status = label("Battery · Not read", "muted")
-        self.battery_bar = Gtk.LevelBar(min_value=0, max_value=100)
+        self.battery_status.add_css_class("battery-status")
+        self.battery_bar = Gtk.LevelBar(min_value=0, max_value=5, mode=Gtk.LevelBarMode.DISCRETE)
         self.battery_refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Read battery level")
         self.battery_refresh.connect("clicked", self.read_battery)
         battery_line = box(False, 5)
         self.battery_status.set_hexpand(True)
         battery_line.append(self.battery_status)
         battery_line.append(self.battery_refresh)
-        battery.append(battery_line)
-        battery.append(self.battery_bar)
+        self.battery_panel.append(battery_line)
+        self.battery_panel.append(self.battery_bar)
         self.polling_status = label("Polling rate · —", "muted")
-        battery.append(self.polling_status)
-        rail.append(battery)
+        self.battery_panel.append(self.polling_status)
+        rail.append(self.battery_panel)
         rail.append(label("ONBOARD SLOT", "eyebrow"))
         self.slot_menu = Gtk.DropDown.new_from_strings([profile_slot_label(slot) for slot in PROFILE_SLOTS])
         rail.append(self.slot_menu)
@@ -477,13 +481,22 @@ class Station(Gtk.ApplicationWindow):
     def update_battery(self):
         identity = self.identities.get(self.device)
         self.battery_status.set_label(f"Battery · {identity.battery_label}" if identity else "Battery · Not read")
-        detail = ("The controller reports four bars with charging stopped over USB. "
-                  "This matches the observed green light on the Direwolf 4." if identity and identity.battery_likely_full
-                  else "The controller reports coarse battery levels. The charge light can differ from the USB readout.")
+        classes = ["battery"]
+        detail = "The controller reports coarse battery levels."
+        level = identity.battery_level if identity else None
+        if identity and identity.battery_full:
+            level = 5
+            classes.append("full")
+            if identity.battery_likely_full:
+                detail = "Full charge inferred from four bars with charging stopped over USB."
+        elif identity and identity.battery_low:
+            classes.append("low")
+            detail = "The controller reports one bar or less. Its light flashes red at low power."
+        self.battery_panel.set_css_classes(classes)
         self.battery_status.set_tooltip_text(detail)
-        self.battery_bar.set_visible(identity is not None and identity.battery_percent is not None)
-        if identity and identity.battery_percent is not None:
-            self.battery_bar.set_value(identity.battery_percent)
+        self.battery_bar.set_visible(level is not None)
+        if level is not None:
+            self.battery_bar.set_value(level)
         self.battery_refresh.set_sensitive(self.device is not None and not self.busy and self.stream_kind != "gyro")
 
     def read_battery(self, *_):
@@ -496,7 +509,11 @@ class Station(Gtk.ApplicationWindow):
             self.identities[device] = identity
             self.status.set_label(f"Battery · {identity.battery_label}")
 
-        self.task("Reading battery…", lambda: self.on_controller(device, lambda _: None), done)
+        def clear_reading():
+            self.identities.pop(device, None)
+
+        self.task("Reading battery…", lambda: self.on_controller(device, lambda _: None), done,
+                  on_error=clear_reading)
 
     def selection_changed(self, *_):
         if not hasattr(self, "save_button"):
@@ -517,13 +534,13 @@ class Station(Gtk.ApplicationWindow):
         self.update_controls()
         return True
 
-    def task(self, progress, work, done):
+    def task(self, progress, work, done, *, on_error=None):
         if self.busy:
             return
         if self.stream_kind == "gyro":
             self.status.set_label("Stop gyro mouse before using this controller operation.")
             return
-        if self.defer_paddle_operation(lambda: self.task(progress, work, done)):
+        if self.defer_paddle_operation(lambda: self.task(progress, work, done, on_error=on_error)):
             return
         self.stop_vibration()
         self.stop_input()
@@ -537,6 +554,8 @@ class Station(Gtk.ApplicationWindow):
             try:
                 done(future.result())
             except (DeviceError, OSError, ValueError) as error:
+                if on_error is not None:
+                    on_error()
                 self.status.set_label(str(error))
             if not self.busy and not getattr(self, "closed", False):
                 self.update_controls()

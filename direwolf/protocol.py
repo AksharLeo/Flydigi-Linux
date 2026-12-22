@@ -71,7 +71,7 @@ class Identity:
     @property
     def battery_level(self):
         level = self.battery & 0x0F
-        return level if level <= 5 else None
+        return level if self.battery >> 4 in (0, 1, 2) and level <= 5 else None
 
     @property
     def battery_percent(self):
@@ -83,7 +83,9 @@ class Identity:
     @property
     def battery_full(self):
         level = self.battery_level
-        return level is not None and (self.battery >> 4 == 2 or (level == 5 and not self.battery_charging))
+        return self.battery_likely_full or (
+            level is not None and (self.battery >> 4 == 2 or (level == 5 and not self.battery_charging))
+        )
 
     @property
     def battery_charging(self):
@@ -95,17 +97,23 @@ class Identity:
         return self.connection == 1 and self.battery == 0x04
 
     @property
+    def battery_low(self):
+        return self.battery >> 4 == 0 and self.battery_level in (0, 1)
+
+    @property
     def battery_label(self):
-        percent = self.battery_percent
+        level = self.battery_level
         if self.battery_full:
             return "Full (100%)"
-        if self.battery_likely_full:
-            return "Likely full (4/5 bars)"
-        if self.battery_level == 4:
-            return "Charging (4/5 bars)" if self.battery_charging else "High (4/5 bars)"
         if self.battery_charging:
-            return f"Charging (≈{percent}%)" if percent is not None else "Charging"
-        return f"≈{percent}%" if percent is not None else "Unknown"
+            return "Charging" if level is None else f"Charging ({level}/5 bars)"
+        if level is None:
+            return "Unknown"
+        if self.battery_low:
+            return "Critical (0/5 bars)" if level == 0 else "Low (1/5 bars)"
+        if level == 4:
+            return "High (4/5 bars)"
+        return f"{level}/5 bars"
 
     @property
     def connection_label(self):
